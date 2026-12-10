@@ -1,0 +1,81 @@
+"""GitHub repository security advisories (published by the maintainers)."""
+
+import re
+from typing import Any
+
+import httpx2
+
+from duckcve.models import Source
+from duckcve.sources import FetchedAdvisory, parse_severity, parse_time, request_json
+from duckcve.versions import Op, spec_from_ranges
+
+API = "https://api.github.com"
+_NEXT_LINK = re.compile(r'<([^>]+)>;\s*rel="next"')
+
+
+def fetch(client: httpx2.Client, repo: str, token: str | None = None) -> list[FetchedAdvisory]:
+    headers = {"Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28"}
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    url: str | None = f"{API}/repos/{repo}/security-advisories"
+    params: dict[str, Any] | None = {"per_page": 100, "state": "published"}
+    advisories: list[FetchedAdvisory] = []
+    while url:
+        data, response = request_json(client, "GET", url, params=params, headers=headers)
+        advisories.extend(parse(item) for item in data if _is_live(item))
+        match = _NEXT_LINK.search(response.headers.get("link", ""))
+        url, params = (match.group(1), None) if match else (None, None)
+    return advisories
+
+
+def _is_live(item: dict[str, Any]) -> bool:
+    return item.get("state", "published") == "published" and not item.get("withdrawn_at")
+
+
+def parse(item: dict[str, Any]) -> FetchedAdvisory:
+    aliases = {item["ghsa_id"]}
+    if item.get("cve_id"):
+        aliases.add(item["cve_id"])
+    for identifier in item.get("identifiers") or []:
+        if identifier.get("value"):
+            aliases.add(identifier["value"])
+    scores = [
+        (item.get("cvss_severities") or {}).get(version, {}).get("score")
+        for version in ("cvss_v4", "cvss_v3")
+    ]
+    scores.append((item.get("cvss") or {}).get("score"))
+    valid = [float(s) for s in scores if s]
+    vulns = item.get("vulnerabilities") or []
+    return FetchedAdvisory(
+        source=Source.GITHUB,
+        source_id=item["ghsa_id"],
+        aliases=aliases,
+        title=item.get("summary"),
+        summary=item.get("description"),
+        severity=parse_severity(item.get("severity")),
+        score=max(valid) if valid else None,
+        url=item.get("html_url"),
+        published=parse_time(item.get("published_at")),
+        modified=parse_time(item.get("updated_at")),
+        affected=spec_from_ranges(
+            [(v.get("vulnerable_version_range"), v.get("patched_versions")) for v in vulns],
+            [_go_major(v.get("package") or {}) for v in vulns],
+        ),
+    )
+
+
+_GO_MAJOR_SUFFIX = re.compile(r"/v(\d+)(?:/|$)")
+
+
+def _go_major(package: dict[str, Any]) -> tuple[tuple[Op, str], ...]:
+    """Go modules carry their major version in the path (``.../traefik/v3``).
+
+    Advisories list one range per module, often with only an upper bound (``<= v3.1.2``), which
+    without this would also match every older major line.
+    """
+    if (package.get("ecosystem") or "").lower() != "go" or not package.get("name"):
+        return ()
+    match = _GO_MAJOR_SUFFIX.search(package["name"])
+    if match and int(match.group(1)) >= 2:
+        return (("major", match.group(1)),)
+    return (("major", "0-1"),)

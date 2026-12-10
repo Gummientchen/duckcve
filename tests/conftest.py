@@ -8,7 +8,6 @@ from fastapi.testclient import TestClient
 
 from duckcve.auth import hash_token, new_token
 from duckcve.config import AuthMode, Settings
-from duckcve.db import make_engine, make_sessionmaker
 from duckcve.main import create_app
 from duckcve.models import ApiToken
 
@@ -50,8 +49,7 @@ def client(make_client: Callable[..., TestClient]) -> TestClient:
 
 def add_token(client: TestClient, name: str = "test") -> str:
     token = new_token()
-    factory = make_sessionmaker(make_engine(client.app.state.settings.database_url))  # type: ignore[attr-defined]
-    with factory() as session:
+    with client.app.state.sessionmaker() as session:  # type: ignore[attr-defined]
         session.add(ApiToken(name=name, token_hash=hash_token(token), prefix=token[:9]))
         session.commit()
     return token

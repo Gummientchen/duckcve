@@ -6,8 +6,18 @@ from datetime import UTC, datetime
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from duckcve.models import Installation, Tag
-from duckcve.schemas import ImpactOut, ImpactPath, InstallationOut, InstallationRef
+from duckcve.models import Advisory, Finding, Installation, KevEntry, Tag
+from duckcve.schemas import (
+    AdvisoryBrief,
+    AdvisoryOut,
+    AdvisoryRecordOut,
+    FindingOut,
+    ImpactOut,
+    ImpactPath,
+    InstallationOut,
+    InstallationRef,
+)
+from duckcve.versions import recommended_fix
 
 
 class DomainError(ValueError):
@@ -127,3 +137,71 @@ def impact(installation: Installation) -> ImpactOut:
     ]
     result.sort(key=lambda p: [r.label for r in p.path])
     return ImpactOut(installation=ref(installation), paths=result)
+
+
+# --- advisories and findings ------------------------------------------------------------------
+
+
+def kev_lookup(session: Session, advisories: Iterable[Advisory]) -> dict[str, KevEntry]:
+    cves = {a.alias for adv in advisories for a in adv.aliases if a.alias.startswith("CVE-")}
+    if not cves:
+        return {}
+    return {k.cve_id: k for k in session.scalars(select(KevEntry).where(KevEntry.cve_id.in_(cves)))}
+
+
+def advisory_brief(advisory: Advisory, kev: dict[str, KevEntry]) -> AdvisoryBrief:
+    entries = [kev[a.alias] for a in advisory.aliases if a.alias in kev]
+    return AdvisoryBrief(
+        key=advisory.key,
+        aliases=sorted(a.alias for a in advisory.aliases),
+        title=advisory.title,
+        severity=advisory.severity,
+        score=advisory.score,
+        kev=bool(entries),
+        known_ransomware=any(e.known_ransomware for e in entries),
+        epss=advisory.epss,
+        epss_percentile=advisory.epss_percentile,
+        published=advisory.published,
+        modified=advisory.modified,
+        urls=sorted({r.url for r in advisory.records if r.url}),
+    )
+
+
+def advisory_out(advisory: Advisory, kev: dict[str, KevEntry]) -> AdvisoryOut:
+    brief = advisory_brief(advisory, kev)
+    return AdvisoryOut(
+        **brief.model_dump(),
+        summary=advisory.summary,
+        records=[
+            AdvisoryRecordOut(
+                source=r.source,
+                source_id=r.source_id,
+                product=r.product.name,
+                url=r.url,
+                severity=r.severity,
+                score=r.score,
+                affected=r.affected,
+                published=r.published,
+                modified=r.modified,
+            )
+            for r in sorted(advisory.records, key=lambda r: (r.source, r.source_id))
+        ],
+    )
+
+
+def finding_out(finding: Finding, kev: dict[str, KevEntry]) -> FindingOut:
+    return FindingOut(
+        id=finding.id,
+        state=finding.state,
+        affected=finding.affected,
+        evaluated_version=finding.evaluated_version,
+        fixed_versions=finding.fixed_versions,
+        fix_version=recommended_fix(finding.evaluated_version, finding.fixed_versions),
+        baseline=finding.baseline,
+        first_seen=finding.first_seen,
+        state_changed_at=finding.state_changed_at,
+        state_changed_by=finding.state_changed_by,
+        installation=ref(finding.installation),
+        advisory=advisory_brief(finding.advisory, kev),
+        impact=impact(finding.installation).paths,
+    )

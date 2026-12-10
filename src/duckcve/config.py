@@ -5,7 +5,7 @@ from functools import lru_cache
 from ipaddress import IPv4Network, IPv6Network, ip_network
 from typing import Annotated
 
-from pydantic import Field, field_validator
+from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 
@@ -33,6 +33,17 @@ class Settings(BaseSettings):
     """Comma-separated CIDRs of the reverse proxy. UI requests from anywhere else are rejected."""
 
     database_url: str = "sqlite:////data/duckcve.db"
+
+    github_token: SecretStr | None = None
+    """Optional. Raises GitHub's API limit from 60 to 5000 requests per hour. Needs no scopes."""
+
+    nvd_api_key: SecretStr | None = None
+    """Optional. Raises NVD's limit from 5 to 50 requests per 30 seconds."""
+
+    keyword_lookback_days: int = Field(default=365, ge=1, le=3650)
+    """How far back keyword searches (products without a CPE) look on NVD."""
+
+    http_timeout: float = Field(default=30.0, gt=0)
 
     @field_validator("trusted_proxies", mode="before")
     @classmethod

@@ -7,8 +7,9 @@ You list the products you use and the versions you run; duckCVE checks public ad
 actually affect you, and sends notifications through [Apprise](https://github.com/caronc/apprise)
 (Discord, email and many more).
 
-> **Status:** early development. The API for products, installations and tags works; advisory
-> fetching, notifications and the web UI are not built yet. See [DESIGN.md](DESIGN.md).
+> **Status:** early development. The API works: products, installations, tags, advisory fetching
+> from all sources and findings. Notifications, the schedule and the web UI are not built yet.
+> See [DESIGN.md](DESIGN.md).
 
 ## Planned features
 
@@ -45,6 +46,9 @@ web UI and API tokens for `/api`:
 | `DUCKCVE_PROXY_USER_HEADER` | Header carrying the user name set by the proxy. Default `Remote-User`. |
 | `DUCKCVE_TRUSTED_PROXIES` | Comma-separated CIDRs the proxy connects from. The header is ignored from anywhere else. |
 | `DUCKCVE_DATABASE_URL` | Default `sqlite:////data/duckcve.db`. |
+| `DUCKCVE_GITHUB_TOKEN` | Optional. Raises GitHub's limit from 60 to 5000 requests per hour; needs no scopes. |
+| `DUCKCVE_NVD_API_KEY` | Optional, [free](https://nvd.nist.gov/developers/request-an-api-key). Makes NVD fetches about 10× faster. |
+| `DUCKCVE_KEYWORD_LOOKBACK_DAYS` | How far back NVD keyword searches look. Default 365. |
 
 The proxy must overwrite any client-supplied copy of the user header. Route `/api` without forward
 auth; it only accepts API tokens.
@@ -54,6 +58,21 @@ Create an API token:
 ```sh
 docker compose exec duckcve duckcve token create my-script
 ```
+
+## How it works
+
+1. Add a **product** with at least one source: a GitHub repo, an NVD CPE name
+   (`cpe:2.3:a:vendor:product`), an OSV package (`PyPI/django`) or keywords.
+2. Add an **installation** of it with the version you run. Link it to what uses it
+   (`paperless` uses `django`) and tag it (`exposure:public`).
+3. A **run** (`POST /api/v1/runs` or `duckcve fetch`) reads every source, merges reports of the
+   same vulnerability by their ids (CVE, GHSA, OSV), and checks each installation's version against
+   the affected ranges. Matches become **findings**: `yes`, or `unclear` when the version can't be
+   compared. Findings resolve themselves when you update past the fixed version.
+4. CISA's known-exploited list and FIRST's EPSS scores are added to every finding.
+
+The first run for a product, and the first version set on an installation, only record what is
+already known (`baseline: true`); later notifications will only cover what is new.
 
 ## Data sources and attribution
 

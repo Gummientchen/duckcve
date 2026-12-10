@@ -6,7 +6,7 @@ and tells you when one actually matters, and to what.
 It is meant as a light alternative to running OpenCVE yourself (Airflow, Postgres, Redis and tens of GB of
 local CVE data): one container, one SQLite file, and the public advisory APIs.
 
-Status: first slice built (products, installations, tags, impact chains, API tokens). No advisory fetching, notifications or web UI yet.
+Status: products, installations, tags, impact chains, API tokens, advisory fetching (GitHub, NVD, OSV, KEV, EPSS) and findings are built. Notifications, schedule and web UI are not.
 
 ## Goals
 
@@ -79,7 +79,11 @@ One vulnerability, merged across sources by its aliases (CVE, GHSA, OSV ids).
 - source links
 
 ### Finding
-An advisory applied to one installation.
+An advisory applied to one installation. Only created when the answer is `yes` or `unclear`,
+and only for installations with a version (without one, every advisory would be `unclear`).
+When several sources disagree, a definite answer beats `unclear`, and any `yes` wins.
+Findings from a product's first fetch, a new installation, or an installation's first version are
+marked `baseline` and will not be notified.
 
 - affected: `yes` / `no` / `unclear` (the version could not be compared, e.g. firmware version strings)
 - state: `new` → `acknowledged` → `resolved`, or `not_affected` (set by hand after checking)

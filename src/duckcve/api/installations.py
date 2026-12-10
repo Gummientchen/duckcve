@@ -5,6 +5,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
 from duckcve.auth import SessionDep, TokenPrincipal
+from duckcve.findings import evaluate_installation
 from duckcve.models import Installation, Product, Tag
 from duckcve.schemas import ImpactOut, InstallationCreate, InstallationOut, InstallationUpdate
 from duckcve.services import (
@@ -77,6 +78,9 @@ def create_installation(
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
     session.add(installation)
     _commit(session)
+    # Advisories already known for the product are a baseline for a new installation.
+    evaluate_installation(session, installation, baseline=True, actor=principal.name)
+    session.commit()
     session.refresh(installation)
     return installation_out(installation)
 
@@ -94,6 +98,7 @@ def update_installation(
     principal: TokenPrincipal,
 ) -> InstallationOut:
     installation = _get(session, installation_id)
+    before = (installation.version, installation.product_id, installation.enabled)
     changes = body.model_dump(exclude_unset=True)
     for field in _REQUIRED & changes.keys():
         if changes[field] is None:
@@ -113,6 +118,12 @@ def update_installation(
     for field, value in changes.items():
         setattr(installation, field, value)
     _commit(session)
+    if (installation.version, installation.product_id, installation.enabled) != before:
+        # Setting a version for the first time is a baseline, like a new installation.
+        evaluate_installation(
+            session, installation, baseline=before[0] is None, actor=principal.name
+        )
+        session.commit()
     session.refresh(installation)
     return installation_out(installation)
 

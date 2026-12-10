@@ -193,3 +193,77 @@ class TokenOut(BaseModel):
 
 class TokenCreated(TokenOut):
     token: str = Field(description="the secret token; shown only once")
+
+
+# --- advisories and findings ------------------------------------------------------------------
+
+
+class AdvisoryRecordOut(BaseModel):
+    source: str
+    source_id: str
+    product: str
+    url: str | None
+    severity: str
+    score: float | None
+    affected: dict[str, object]
+    published: datetime | None
+    modified: datetime | None
+
+
+class AdvisoryBrief(BaseModel):
+    key: str
+    aliases: list[str]
+    title: str | None
+    severity: str
+    score: float | None
+    kev: bool = Field(description="listed in CISA's Known Exploited Vulnerabilities catalog")
+    known_ransomware: bool
+    epss: float | None = Field(description="probability of exploitation in the next 30 days")
+    epss_percentile: float | None
+    published: datetime | None
+    modified: datetime | None
+    urls: list[str]
+
+
+class AdvisoryOut(AdvisoryBrief):
+    summary: str | None
+    records: list[AdvisoryRecordOut]
+
+
+class FindingOut(BaseModel):
+    id: int
+    state: str
+    affected: str = Field(description="yes, no or unclear")
+    evaluated_version: str | None
+    fixed_versions: list[str]
+    fix_version: str | None = Field(
+        description="the version to update to: lowest fix above the running one, same major if any"
+    )
+    baseline: bool = Field(description="found during the product's first fetch; not notified")
+    first_seen: datetime
+    state_changed_at: datetime
+    state_changed_by: str | None
+    installation: InstallationRef
+    advisory: AdvisoryBrief
+    impact: list[ImpactPath]
+
+
+class FindingUpdate(_Strict):
+    state: Annotated[str, Field(pattern="^(new|acknowledged|not_affected)$")]
+
+
+class RunOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    trigger: str
+    status: str
+    started_at: datetime
+    finished_at: datetime | None
+    results: list[dict[str, object]]
+
+
+class RunCreate(_Strict):
+    product_ids: list[int] | None = Field(
+        default=None, description="only fetch these products; all when omitted"
+    )
