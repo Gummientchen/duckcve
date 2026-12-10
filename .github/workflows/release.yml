@@ -3,12 +3,19 @@ name: Release
 on:
   push:
     tags: ["v*.*.*"]
+  # Publish the GitHub Release for an existing tag (its image is not rebuilt).
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing tag, e.g. v0.1.4"
+        required: true
 
 permissions:
   contents: read
 
 jobs:
   image:
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -38,3 +45,38 @@ jobs:
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+
+  github-release:
+    needs: image
+    # After the image on a tag push; alone on a manual run (the image job is skipped there).
+    if: always() && (needs.image.result == 'success' || needs.image.result == 'skipped')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Create or update the release from CHANGELOG.md
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.event_name == 'push' && github.ref_name || inputs.tag }}
+          IMAGE: ghcr.io/${{ github.repository_owner }}/duckcve
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "not a release tag: $TAG"; exit 1; }
+          version="${TAG#v}"
+          awk -v v="$version" '
+            $0 ~ "^## \\[" v "\\]" { found = 1; next }
+            found && /^## \[/ { exit }
+            found { print }
+          ' CHANGELOG.md > notes.md
+          grep -q '[^[:space:]]' notes.md || { echo "no CHANGELOG.md section for $version"; exit 1; }
+          image="${IMAGE,,}"
+          printf '\n### Image\n\n```sh\ndocker pull %s:%s\n```\n\nFor linux/amd64 and linux/arm64.\n' "$image" "$version" >> notes.md
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release edit "$TAG" --title "duckCVE $version" --notes-file notes.md
+          else
+            gh release create "$TAG" --verify-tag --title "duckCVE $version" --notes-file notes.md --latest
+          fi

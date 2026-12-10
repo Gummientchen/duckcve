@@ -1,0 +1,62 @@
+# Changelog
+
+All notable changes to duckCVE. Versions follow [Semantic Versioning](https://semver.org/);
+before 1.0, a minor version may change the API or the database schema (migrations run at start).
+
+Each release publishes the image `ghcr.io/gummientchen/duckcve:<version>` for amd64 and arm64.
+The section of a release below is also its release note on GitHub.
+
+## [0.1.4] - 2026-12-10
+
+### Fixed
+
+- Alerts linked to the finding in the API (`/api/v1/findings/{id}`), a leftover from before the web UI.
+  They now link to its web page (`/findings/{id}`). Behind a proxy that keeps `/api` out of forward
+  auth, the old link returned 401.
+
+### Changed
+
+- The digest ends with a link to all findings, when `DUCKCVE_BASE_URL` is set.
+
+## [0.1.3] - 2026-12-10
+
+### Fixed
+
+- The notification table showed the full Apprise URL with all of Apprise's default options, which
+  pushed the Test and Delete buttons off screen. It now shows the URL without its options; the
+  target's own page still shows them. Action buttons no longer wrap or get cut off.
+
+## [0.1.2] - 2026-12-10
+
+### Fixed
+
+- Behind a TLS-terminating reverse proxy, the web UI had no styling: the stylesheet and script were
+  linked with absolute `http://` URLs, which browsers block on an HTTPS page. They are now linked by
+  path.
+
+## [0.1.1] - 2026-12-10
+
+### Changed
+
+- The image runs on Python 3.15.0 (was 3.14.11) and is built with uv 0.13.14.
+
+## [0.1.0] - 2026-12-10
+
+First release.
+
+- Watch products through the GitHub Advisory Database, NVD (CPE or keyword), and OSV, with CISA KEV
+  and FIRST EPSS for exploitation data.
+- Installations with versions set by hand or through the API, "uses" links between them (for
+  example an app and its database), and tags.
+- Findings with a version check (affected, not affected, unclear), states (new, acknowledged,
+  not affected, resolved) and an overview of what needs attention.
+- Notifications through Apprise: immediate alerts for critical and known-exploited findings, a daily
+  digest for the rest; rules per target.
+- Web UI behind a forward-auth reverse proxy; REST API with tokens; cron schedule and thresholds
+  editable at runtime.
+
+[0.1.4]: https://github.com/Gummientchen/duckcve/releases/tag/v0.1.4
+[0.1.3]: https://github.com/Gummientchen/duckcve/releases/tag/v0.1.3
+[0.1.2]: https://github.com/Gummientchen/duckcve/releases/tag/v0.1.2
+[0.1.1]: https://github.com/Gummientchen/duckcve/releases/tag/v0.1.1
+[0.1.0]: https://github.com/Gummientchen/duckcve/releases/tag/v0.1.0

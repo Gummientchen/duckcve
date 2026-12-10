@@ -145,6 +145,13 @@ update to, for example:
 > Fix: update django 5.2.4 → 5.2.17
 > Tags: exposure:public
 
+## Releases
+
+See [CHANGELOG.md](CHANGELOG.md) and the [GitHub releases](https://github.com/Gummientchen/duckcve/releases).
+Pin the image to a version; read the changelog before updating. To release: add a section for the
+version to `CHANGELOG.md`, set `version` in `pyproject.toml`, commit, and push a tag `vX.Y.Z`. The
+release workflow builds the image and publishes the GitHub release with that section as its notes.
+
 ## Data sources and attribution
 
 duckCVE fetches data at runtime; it does not ship any of it.
