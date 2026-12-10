@@ -162,8 +162,11 @@ The app holds notification secrets (Apprise URLs) and API tokens, so the UI must
 - No secrets, hostnames or personal data in the repo; test fixtures use made-up products and recorded
   API responses.
 - Commits use the maintainer's GitHub no-reply address.
+- License: MIT. Dependencies must have permissive licenses (MIT, BSD, Apache-2.0, ISC, 0BSD, PSF);
+  no GPL/AGPL dependencies, so the image can be shipped under MIT without conditions. CI checks this.
+- The UI's about page and the README carry the data attributions: the NVD notice ("This product uses the
+  NVD API but is not endorsed or certified by the NVD"), and CC BY 4.0 credit for the GitHub Advisory Database.
 
 ## Open questions
 
-- License (MIT, Apache-2.0 or AGPL-3.0).
 - Final name: check that `cve-watch` isn't taken by a well-known project or image.
