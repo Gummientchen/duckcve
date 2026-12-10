@@ -326,3 +326,13 @@ def test_overview_points_to_the_token_after_a_rate_limit(ui: TestClient) -> None
         )
         session.commit()
     assert "hit GitHub's rate limit" in ui.get("/").text
+
+
+def test_pages_link_assets_by_path_not_by_absolute_url(ui: TestClient) -> None:
+    # Behind a TLS-terminating proxy the app sees http://, so absolute URLs
+    # would be blocked as mixed content.
+    page = ui.get("/", headers=HTML).text
+    assert 'href="/static/style.css?v=' in page
+    assert 'src="/static/app.js?v=' in page
+    assert "http://testserver" not in page
+    assert ui.get("/static/style.css").status_code == 200
