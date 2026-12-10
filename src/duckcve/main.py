@@ -35,6 +35,11 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None) -
             )
         elif not settings.trusted_proxies:
             log.warning("DUCKCVE_TRUSTED_PROXIES is empty: every web UI request will be rejected.")
+        if settings.github_token is None:
+            log.warning(
+                "DUCKCVE_GITHUB_TOKEN is not set: GitHub allows only 60 requests per hour, and "
+                "fetches with many GitHub repositories will fail partly. See the README."
+            )
         upgrade(engine)
         scheduler = None
         if settings.scheduler_enabled:

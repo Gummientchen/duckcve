@@ -22,6 +22,7 @@ data/
 .env
 .env.*
 !.env.example
+duckcve.env
 
 # Editors and OS
 .vscode/

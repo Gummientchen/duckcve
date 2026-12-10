@@ -2,7 +2,9 @@ import pytest
 
 from duckcve.versions import (
     AffectedSpec,
+    Interval,
     Verdict,
+    assess,
     combine,
     compare,
     evaluate,
@@ -128,3 +130,75 @@ def test_open_ended_range_is_closed_by_patched_version() -> None:
     assert evaluate(spec, "3.5.1") == Verdict.NO
     # Without a patched version the range stays open.
     assert evaluate(spec_from_ranges([(">= 2.0.0", None)]), "3.5.1") == Verdict.YES
+
+
+# Real ranges from GitHub repository advisories (runc, containerd, Valkey, Redis, Docker).
+@pytest.mark.parametrize(
+    ("vulnerable", "patched", "version", "expected"),
+    [
+        # one bare upper bound per release line: each covers its own line only
+        ("<=1.2.7, <=1.3.2, <=1.4.0-rc.2", "1.2.8, 1.3.3, 1.4.0-rc.3", "1.3.4", "no"),
+        ("<=1.2.7, <=1.3.2, <=1.4.0-rc.2", "1.2.8, 1.3.3, 1.4.0-rc.3", "1.3.2", "yes"),
+        ("<=1.2.7, <=1.3.2, <=1.4.0-rc.2", "1.2.8, 1.3.3, 1.4.0-rc.3", "1.4.0-rc.1", "yes"),
+        ("<=1.2.7, <=1.3.2, <=1.4.0-rc.2", "1.2.8, 1.3.3, 1.4.0-rc.3", "1.1.0", "yes"),
+        # mixed list: upper bound, dash range, single version
+        ("<= 1.4.12, 1.5.0 - 1.5.9, 1.6.0", "1.4.13, 1.5.10, 1.6.1", "1.5.3", "yes"),
+        ("<= 1.4.12, 1.5.0 - 1.5.9, 1.6.0", "1.4.13, 1.5.10, 1.6.1", "2.2.1", "no"),
+        # space-separated constraints inside each listed range
+        (">= 2.0.0 < 2.0.13, >= 2.1.0 < 2.2.9, 2.4.0", "2.4.1", "2.2.1", "yes"),
+        (">= 2.0.0 < 2.0.13, >= 2.1.0 < 2.2.9, 2.4.0", "2.4.1", "2.2.9", "no"),
+        # worded ranges, and patched versions with words around them
+        ("7.2.10 and below, 8.0.5 and below, 8.1.3 and below", "8.1.4 and above", "9.1.5", "no"),
+        ("7.2.10 and below, 8.0.5 and below, 8.1.3 and below", "8.1.4 and above", "8.0.6", "no"),
+        ("7.2.10 and below, 8.0.5 and below, 8.1.3 and below", "8.1.4 and above", "8.1.2", "yes"),
+        ("2.2 or newer", "5.0.13, 6.0.15, 6.2.5", "7.4.11", "no"),
+        ("2.2 or newer", "5.0.13, 6.0.15, 6.2.5", "6.2.4", "yes"),
+        (">= 4.0 (32-bit only)", "6.0.11, 5.0.11, 6.2", "6.0.5", "yes"),
+        # "All" closed by the fix of each release line
+        ("All", "6.2.20, 7.2.11, 7.4.6, 8.0.4, 8.2.2", "7.4.11", "no"),
+        ("All", "6.2.20, 7.2.11, 7.4.6, 8.0.4, 8.2.2", "7.4.5", "yes"),
+        ("All versions", "7.0.0", "6.0.0", "yes"),
+        ("N/A", None, "29.1.3", "no"),
+        # full-width "<" typed into an advisory
+        ("\uff1c0.44.3", "0.45.0", "3.5.0", "no"),
+        ("\uff1c0.44.3", "0.45.0", "0.44.2", "yes"),
+        # free text with a fix: before the fix is affected, after it is not
+        ("through current 'master' ('ec41fe82')", "1.6.2-beta.3", "1.6.2", "no"),
+        ("0.54.1 through 0.55.7 (latest), default config.", "0.56.1", "0.71.1", "no"),
+        ("0.54.1 through 0.55.7 (latest), default config.", "0.56.1", "0.55.0", "yes"),
+    ],
+)
+def test_listed_and_worded_ranges(
+    vulnerable: str, patched: str | None, version: str, expected: str
+) -> None:
+    assert evaluate(spec_from_ranges([(vulnerable, patched)]), version) == Verdict(expected)
+
+
+def test_placeholder_fixes_are_dropped() -> None:
+    spec = spec_from_ranges([(">= 7.0.0", "TBD"), ("<= v28.5.2", "none")])
+    assert spec.fixed == []
+
+
+def test_open_ended_yes_loses_to_a_precise_no() -> None:
+    """GitHub: ">= 7.0.0, fix TBD"; NVD: fixed in 7.4.4. Redis 7.4.11 is not affected."""
+    vague = spec_from_ranges([(">= 7.0.0", "TBD")])
+    precise = spec_from_ranges([(">= 7.4.0, < 7.4.4", "7.4.4")])
+    assert assess(vague, "7.4.11") == (Verdict.YES, True)
+    assert combine([assess(vague, "7.4.11"), assess(precise, "7.4.11")]) == Verdict.NO
+    assert combine([assess(vague, "7.4.11")]) == Verdict.YES  # nothing better known
+
+
+def test_other_version_schemes_in_the_same_cpe_are_ignored() -> None:
+    """NVD lists NGINX Plus releases (r22) under the nginx CPE."""
+    spec = AffectedSpec(
+        intervals=[
+            Interval(((">=", "1.1.3"), ("<=", "1.22.0"))),
+            Interval(((">=", "r22"), ("<=", "r27"))),
+        ]
+    )
+    assert evaluate(spec, "1.30.8") == Verdict.NO
+    assert evaluate(spec, "1.20.0") == Verdict.YES
+
+
+def test_every_version_without_a_range_is_unclear() -> None:
+    assert evaluate(AffectedSpec(intervals=[Interval(())]), "10.05.1") == Verdict.UNCLEAR

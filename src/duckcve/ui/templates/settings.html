@@ -45,6 +45,22 @@
   <div class="form-actions"><button class="primary">Save settings</button> <a class="button" href="/runs">Fetch runs</a></div>
 </form>
 
+<h2>Data source keys</h2>
+<p class="sub">Set as environment variables (<code>DUCKCVE_GITHUB_TOKEN</code>, <code>DUCKCVE_NVD_API_KEY</code>); see the README. Values are never shown.</p>
+<div class="table-wrap"><table>
+  <tr><th>Key</th><th>Status</th><th>Effect</th></tr>
+  <tr>
+    <td>GitHub token</td>
+    <td>{% if has_github_token %}<span class="badge ok">set</span>{% else %}<span class="badge failed">missing</span>{% endif %}</td>
+    <td class="small">{% if has_github_token %}5,000 requests per hour.{% else %}<strong>Strongly recommended.</strong> Without it GitHub allows 60 requests per hour; you watch {{ github_repos }} GitHub repositories, each at least one request per fetch.{% endif %}</td>
+  </tr>
+  <tr>
+    <td>NVD API key</td>
+    <td>{% if has_nvd_key %}<span class="badge ok">set</span>{% else %}<span class="badge unclear">missing</span>{% endif %}</td>
+    <td class="small">{% if has_nvd_key %}0.7 s between NVD requests.{% else %}Recommended. Without it duckCVE waits 6.5 s between NVD requests.{% endif %}</td>
+  </tr>
+</table></div>
+
 <h2>API tokens</h2>
 <p class="sub">For scripts and agents updating versions through the <a href="/api/docs">API</a> (<code>Authorization: Bearer …</code>).</p>
 {% if new_token %}

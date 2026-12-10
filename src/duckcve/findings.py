@@ -7,7 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from duckcve.models import AdvisoryRecord, Finding, FindingState, Installation
-from duckcve.versions import AffectedSpec, Verdict, combine, evaluate, sort_versions
+from duckcve.versions import AffectedSpec, Verdict, assess, combine, sort_versions
 
 _OPEN = (FindingState.NEW, FindingState.ACKNOWLEDGED)
 
@@ -38,7 +38,7 @@ def evaluate_installation(
 
     for advisory_id, records in by_advisory.items():
         specs = [AffectedSpec.from_json(r.affected) for r in records]
-        verdict = combine(evaluate(spec, version) for spec in specs)
+        verdict = combine(assess(spec, version) for spec in specs)
         fixed = sort_versions(v for spec in specs for v in spec.fixed)
         finding = existing.get(advisory_id)
 

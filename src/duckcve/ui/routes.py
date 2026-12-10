@@ -95,6 +95,8 @@ def overview(request: Request, session: SessionDep) -> Response:
             "next_fetch": (scheduler.next_runs().get("fetch") if scheduler else None),
             "settings": rs,
             "kev_loaded": session.scalar(select(func.count()).select_from(KevEntry)),
+            "rate_limited": last_run is not None
+            and any("rate limit" in (s.get("error") or "") for s in last_run.results),
         },
     )
 
@@ -543,6 +545,11 @@ def _settings_page(request: Request, session: SessionDep, **extra: Any) -> Respo
             "s": settings_api.get_settings(request, session),
             "tokens": tokens,
             "severities": [s for s in Severity if s != Severity.UNKNOWN],
+            "github_repos": session.scalar(
+                select(func.count()).select_from(Product).where(Product.github_repo.is_not(None))
+            ),
+            "has_github_token": request.app.state.settings.github_token is not None,
+            "has_nvd_key": request.app.state.settings.nvd_api_key is not None,
             **extra,
         },
         status_code=422 if extra.get("error") else 200,

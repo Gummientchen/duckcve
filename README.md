@@ -46,8 +46,8 @@ web UI and API tokens for `/api`:
 | `DUCKCVE_PROXY_USER_HEADER` | Header carrying the user name set by the proxy. Default `Remote-User`. |
 | `DUCKCVE_TRUSTED_PROXIES` | Comma-separated CIDRs the proxy connects from. The header is ignored from anywhere else. |
 | `DUCKCVE_DATABASE_URL` | Default `sqlite:////data/duckcve.db`. |
-| `DUCKCVE_GITHUB_TOKEN` | Optional. Raises GitHub's limit from 60 to 5000 requests per hour; needs no scopes. |
-| `DUCKCVE_NVD_API_KEY` | Optional, [free](https://nvd.nist.gov/developers/request-an-api-key). Makes NVD fetches about 10× faster. |
+| `DUCKCVE_GITHUB_TOKEN` | **Strongly recommended.** See [API keys](#api-keys-for-the-data-sources). |
+| `DUCKCVE_NVD_API_KEY` | Recommended. See [API keys](#api-keys-for-the-data-sources). |
 | `DUCKCVE_KEYWORD_LOOKBACK_DAYS` | How far back NVD keyword searches look. Default 365. |
 | `DUCKCVE_BASE_URL` | Optional public URL of this instance, for links in notifications. |
 | `DUCKCVE_SCHEDULER_ENABLED` | Run fetches and digests on schedule. Default `true`. |
@@ -58,7 +58,41 @@ The schedule and the importance thresholds are changed at runtime through `PATCH
 The proxy must overwrite any client-supplied copy of the user header. Route `/api` without forward
 auth; it only accepts API tokens.
 
-Create an API token:
+### API keys for the data sources
+
+duckCVE works without any keys, but set both. They are free and need no permissions.
+
+**GitHub token (strongly recommended).** Without a token, GitHub allows only **60 requests per
+hour** from your IP address, shared with everything else on it. Each watched GitHub repository costs
+at least one request per fetch, so with a few dozen repositories a second fetch within the hour (a
+"Fetch now" after the scheduled one, a more frequent schedule) runs out. The products that didn't
+fit are marked failed for that run and keep their previous results until the next one. With a
+token the limit is 5,000 per hour.
+
+Create a [fine-grained personal access token](https://github.com/settings/personal-access-tokens/new):
+resource owner your account, repository access **"Public repositories"**, no permissions, and an
+expiry date you will remember to renew. It can only read public data, so it is harmless if it
+leaks.
+
+**NVD API key (recommended).** [Request one](https://nvd.nist.gov/developers/request-an-api-key)
+by email. Without a key NVD allows 5 requests per 30 seconds, so duckCVE waits 6.5 seconds
+between requests; with a key it waits 0.7 seconds. A key makes fetches with many NVD products
+(CPEs or keywords) much faster; NVD works without one.
+
+Keep both out of `compose.yaml`, for example in an env file next to it (see the example):
+
+```sh
+# duckcve.env (chmod 600)
+DUCKCVE_GITHUB_TOKEN=github_pat_...
+DUCKCVE_NVD_API_KEY=...
+```
+
+The **Settings** page shows whether each key is set, and the log warns at startup when the GitHub
+token is missing.
+
+### API tokens
+
+Create an API token for scripts:
 
 ```sh
 docker compose exec duckcve duckcve token create my-script

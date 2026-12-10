@@ -68,6 +68,11 @@ def request_json(
         if response.status_code in RETRY_STATUS and attempt < retries:
             sleep(_retry_after(response, attempt))
             continue
+        if (
+            response.status_code in (403, 429)
+            and response.headers.get("x-ratelimit-remaining") == "0"
+        ):
+            raise SourceError(f"{url}: {_rate_limit_message(response)}")
         if response.status_code >= 400:
             raise SourceError(f"{url}: HTTP {response.status_code}")
         try:
@@ -75,6 +80,16 @@ def request_json(
         except ValueError as exc:
             raise SourceError(f"{url}: response is not JSON") from exc
     raise AssertionError("unreachable")  # pragma: no cover
+
+
+def _rate_limit_message(response: httpx2.Response) -> str:
+    message = "rate limit reached"
+    reset = response.headers.get("x-ratelimit-reset", "")
+    if reset.isdigit():
+        message += f", resets at {datetime.fromtimestamp(int(reset), UTC):%H:%M} UTC"
+    if response.url.host == "api.github.com" and "authorization" not in response.request.headers:
+        message += "; set DUCKCVE_GITHUB_TOKEN (60 requests per hour without a token)"
+    return message
 
 
 def _retry_after(response: httpx2.Response, attempt: int) -> float:

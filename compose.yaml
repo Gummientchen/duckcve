@@ -13,6 +13,11 @@ services:
       DUCKCVE_PROXY_USER_HEADER: X-authentik-username
       # Addresses the proxy connects from (as seen inside the container), comma-separated CIDRs.
       DUCKCVE_TRUSTED_PROXIES: 172.16.0.0/12
+    # API keys for the data sources (DUCKCVE_GITHUB_TOKEN, strongly recommended; DUCKCVE_NVD_API_KEY).
+    # See the README section "API keys for the data sources". Keep them in this file, not above.
+    env_file:
+      - path: ./duckcve.env
+        required: false
     volumes:
       - duckcve-data:/data
 

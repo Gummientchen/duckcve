@@ -249,3 +249,106 @@ def test_github_go_module_ranges_are_limited_to_their_major() -> None:
     spec = github.parse(item).affected
     assert evaluate(spec, "2.11.60") == Verdict.NO
     assert evaluate(spec, "3.1.0") == Verdict.YES
+
+
+def test_github_advisory_keeps_only_the_repositorys_own_packages() -> None:
+    """runc's advisory also lists go-selinux, whose ``<= 1.12.0`` would match runc 1.3.4."""
+    from duckcve.sources import github
+
+    item = {
+        "ghsa_id": "GHSA-cgrx-mc8f-2prm",
+        "severity": "high",
+        "vulnerabilities": [
+            {
+                "package": {"ecosystem": "go", "name": "github.com/opencontainers/runc"},
+                "vulnerable_version_range": "<=1.2.7, <=1.3.2, <=1.4.0-rc.2",
+                "patched_versions": "1.2.8, 1.3.3, 1.4.0-rc.3",
+            },
+            {
+                "package": {"ecosystem": "go", "name": "github.com/opencontainers/selinux"},
+                "vulnerable_version_range": "<=1.12.0",
+                "patched_versions": "1.13.0",
+            },
+        ],
+    }
+    from duckcve.versions import Verdict, evaluate
+
+    assert evaluate(github.parse(item, "opencontainers/runc").affected, "1.3.4") == Verdict.NO
+    docker = {
+        "ghsa_id": "GHSA-x86f-5xw2-fm2r",
+        "severity": "high",
+        "vulnerabilities": [
+            {
+                "package": {"ecosystem": "go", "name": "github.com/moby/moby/v2/daemon"},
+                "vulnerable_version_range": "< v2.0.0-beta.14",
+                "patched_versions": "v2.0.0-beta.14",
+            },
+            {
+                "package": {"ecosystem": "", "name": "Docker Engine"},
+                "vulnerable_version_range": "< 29.5.1",
+                "patched_versions": "29.5.1",
+            },
+        ],
+    }
+    assert evaluate(github.parse(docker, "moby/moby").affected, "29.1.3") == Verdict.YES
+
+
+def test_nvd_skips_cves_where_the_product_is_only_the_platform() -> None:
+    """The CPE search returns e.g. an OCaml binding CVE that lists PostgreSQL as "running on"."""
+    from duckcve.sources import nvd
+
+    cve = {
+        "id": "CVE-2009-2943",
+        "descriptions": [{"lang": "en", "value": "postgresql-ocaml bindings ..."}],
+        "configurations": [
+            {
+                "nodes": [
+                    {
+                        "cpeMatch": [
+                            {
+                                "vulnerable": True,
+                                "criteria": "cpe:2.3:a:ocaml:postgresql-ocaml:1.5.4:*:*:*:*:*:*:*",
+                            },
+                            {
+                                "vulnerable": False,
+                                "criteria": "cpe:2.3:a:postgresql:postgresql:*:*:*:*:*:*:*:*",
+                            },
+                        ]
+                    }
+                ]
+            }
+        ],
+    }
+    assert nvd.parse(cve, "cpe:2.3:a:postgresql:postgresql") is None
+    debian = {
+        "id": "CVE-2017-8806",
+        "descriptions": [],
+        "configurations": [
+            {
+                "nodes": [
+                    {
+                        "cpeMatch": [
+                            {
+                                "vulnerable": True,
+                                "criteria": "cpe:2.3:a:postgresql:postgresql:-:*:*:*:*:*:*:*",
+                            },
+                        ]
+                    }
+                ]
+            }
+        ],
+    }
+    parsed = nvd.parse(debian, "cpe:2.3:a:postgresql:postgresql")
+    assert parsed is not None
+    assert parsed.affected.unparsed  # "-": no version to compare, so unclear rather than "yes"
+
+
+def test_github_rate_limit_explains_the_token() -> None:
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        return httpx2.Response(
+            403, headers={"x-ratelimit-remaining": "0", "x-ratelimit-reset": "1796932920"}
+        )
+
+    client = httpx2.Client(transport=httpx2.MockTransport(handler))
+    with pytest.raises(SourceError, match=r"rate limit reached, resets at \d\d:\d\d UTC; set DUCK"):
+        request_json(client, "GET", "https://api.github.com/repos/a/b/security-advisories")

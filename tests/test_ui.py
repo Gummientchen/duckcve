@@ -296,3 +296,33 @@ def test_token_is_shown_once_and_works(make_client: Callable[..., TestClient]) -
     post(ui, f"/tokens/{token_id.group(1)}/delete", {}, "/settings")
     revoked = api.get("/api/v1/products", headers={"Authorization": f"Bearer {token.group(1)}"})
     assert revoked.status_code == 401
+
+
+def test_settings_show_whether_source_keys_are_set(
+    make_client: Callable[..., TestClient],
+) -> None:
+    without = make_client()
+    page = without.get("/settings", headers=HTML).text
+    assert "Strongly recommended" in page
+    secret = "github_pat_example_value"
+    with_keys = make_client(github_token=secret, nvd_api_key="nvd-example-value")
+    page = with_keys.get("/settings", headers=HTML).text
+    assert "5,000 requests per hour" in page
+    assert secret not in page
+    assert "nvd-example-value" not in page
+
+
+def test_overview_points_to_the_token_after_a_rate_limit(ui: TestClient) -> None:
+    from duckcve.models import Run, RunStatus
+
+    add_product(ui)
+    with ui.app.state.sessionmaker() as session:  # type: ignore[attr-defined]
+        session.add(
+            Run(
+                trigger="test",
+                status=RunStatus.PARTIAL,
+                results=[{"step": "x", "ok": False, "error": "...: rate limit reached, resets"}],
+            )
+        )
+        session.commit()
+    assert "hit GitHub's rate limit" in ui.get("/").text

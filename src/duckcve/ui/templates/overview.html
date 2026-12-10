@@ -25,6 +25,9 @@
   </div>
 </div>
 
+{% if last_run and last_run.status != "ok" and rate_limited %}
+<div class="flash error">The last fetch hit GitHub's rate limit, so some products kept their previous results. Set a GitHub token: see <a href="/settings">Settings</a>.</div>
+{% endif %}
 {% if counts.products == 0 %}
 <div class="panel empty">
   <h2>Nothing watched yet</h2>

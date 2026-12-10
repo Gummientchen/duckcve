@@ -9,6 +9,7 @@ guessing, because a wrong ``no`` would hide a real problem.
 """
 
 import re
+import unicodedata
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 from enum import StrEnum
@@ -189,35 +190,71 @@ def _holds(version: str, op: Op, bound: str) -> bool | None:
     }[op]
 
 
-def evaluate(spec: AffectedSpec, version: str | None) -> Verdict:
+def _other_scheme(version: str, bound: str) -> bool:
+    """``r22`` (NGINX Plus) next to ``1.30.8``: a different product line in the same CPE."""
+    bound = bound[1:] if bound[:1] in "vV" and bound[1:2].isdigit() else bound
+    return version.lstrip("vV")[:1].isdigit() and bound[:1].isalpha()
+
+
+def _open_ended(interval: Interval) -> bool:
+    return not any(op in ("<", "<=", "==", "major") for op, _ in interval.constraints)
+
+
+def assess(spec: AffectedSpec, version: str | None) -> tuple[Verdict, bool]:
+    """The verdict for one source, and whether a ``yes`` rests only on an open-ended range.
+
+    An open-ended range (``>= 7.0.0`` with no fix listed) is weak evidence: it often means the
+    maintainers just hadn't released a fix when they wrote the advisory.
+    """
     if not version:
-        return Verdict.UNCLEAR
-    if not spec.intervals:
-        return Verdict.UNCLEAR
+        return Verdict.UNCLEAR, False
     unclear = bool(spec.unparsed)
+    weak_yes = False
     for interval in spec.intervals:
+        if not interval.constraints:
+            unclear = True  # "every version", with no fix known: says nothing about this one
+            continue
+        if any(_other_scheme(version, b) for op, b in interval.constraints if op != "major"):
+            continue
         results = [_holds(version, op, bound) for op, bound in interval.constraints]
         if False in results:
             continue
         if None in results:
             unclear = True
             continue
-        return Verdict.YES
-    return Verdict.UNCLEAR if unclear else Verdict.NO
+        if not _open_ended(interval):
+            return Verdict.YES, False
+        weak_yes = True
+    if weak_yes:
+        return Verdict.YES, True
+    return (Verdict.UNCLEAR if unclear else Verdict.NO), False
 
 
-def combine(verdicts: Iterable[Verdict]) -> Verdict:
+def evaluate(spec: AffectedSpec, version: str | None) -> Verdict:
+    return assess(spec, version)[0]
+
+
+def combine(verdicts: Iterable[Verdict | tuple[Verdict, bool]]) -> Verdict:
     """Combine the answers of several sources for one advisory.
 
-    A definite answer beats ``unclear``: if the maintainers' range says "not affected" and NVD's
-    data can't be parsed, the answer is "no". Any "yes" wins.
+    A definite ``yes`` wins. Otherwise a definite "not affected" beats both ``unclear`` and a
+    ``yes`` that rests on an open-ended range: when GitHub says ``>= 7.0.0`` (fix "TBD") and NVD
+    lists the fixed release of every branch, NVD is right about 7.4.11.
     """
-    seen = set(verdicts)
-    if Verdict.YES in seen:
+    strong_yes = weak_yes = no = False
+    for item in verdicts:
+        verdict, weak = item if isinstance(item, tuple) else (item, False)
+        if verdict is Verdict.YES and not weak:
+            strong_yes = True
+        elif verdict is Verdict.YES:
+            weak_yes = True
+        elif verdict is Verdict.NO:
+            no = True
+    if strong_yes:
         return Verdict.YES
-    if Verdict.NO in seen:
+    if no:
         return Verdict.NO
-    return Verdict.UNCLEAR
+    return Verdict.YES if weak_yes else Verdict.UNCLEAR
 
 
 # --- parsing ranges ---------------------------------------------------------------------------
@@ -227,13 +264,100 @@ _DASH_RANGE = re.compile(
     r"^\s*v?([0-9][^\s\u2013\u2014]*)\s*(?:\u2013|\u2014|\s-\s|\.\.)\s*v?([0-9]\S*)\s*$"
 )
 _CONSTRAINT = re.compile(r"^\s*(<=|>=|==|=|<|>)?\s*(\S+)\s*$")
+_VERSION = r"v?([0-9][0-9A-Za-z.+~-]*)"
+_BELOW = re.compile(
+    rf"^\s*{_VERSION}\s+(?:and|or)\s+(?:below|earlier|lower|older|prior)\s*$", re.IGNORECASE
+)
+_ABOVE = re.compile(
+    rf"^\s*{_VERSION}\s+(?:and|or)\s+(?:above|later|newer|higher)\s*$|^\s*{_VERSION}\+\s*$",
+    re.IGNORECASE,
+)
+_BEFORE = re.compile(rf"^\s*(?:before|prior to)\s+{_VERSION}\s*$", re.IGNORECASE)
+_ALL = re.compile(r"^\s*(?:all|all versions|any|any version|\*)\s*$", re.IGNORECASE)
+_NOTE = re.compile(r"\([^)]*\)")
+
+
+def _phrase(text: str) -> tuple[tuple[Op, str], ...] | None:
+    """One worded constraint: ``1.2 and below``, ``1.2 or later``, ``before 1.2``, ``all``."""
+    if _ALL.match(text):
+        return ()
+    if match := _BELOW.match(text):
+        return (("<=", match.group(1)),)
+    if match := _ABOVE.match(text):
+        return ((">=", match.group(1) or match.group(2)),)
+    if match := _BEFORE.match(text):
+        return (("<", match.group(1)),)
+    return None
+
+
+def _branch(version: str) -> str:
+    """``8.0.5`` → ``8.0.dev0``: the start of the release line a maintainer means by "8.0.5 and
+    below", including its pre-releases (``8.0.0-rc.1``)."""
+    line = version.lstrip("vV").split(".")[:2]
+    return ".".join(part.split("-")[0] for part in line) + ".dev0"
+
+
+_NONE = re.compile(r"^\s*(?:n/?a|none|not affected|-)\s*$", re.IGNORECASE)
+_OP_VERSION = re.compile(r"(<=|>=|==|=|<|>)\s*(v?[0-9][^\s,<>=]*)")
+
+
+def _item(text: str) -> tuple[tuple[Op, str], ...] | None:
+    """One comma-separated part: a phrase, ``1.0 - 1.2``, ``>= 2.1.0 < 2.2.9`` or ``1.6.0``."""
+    phrase = _phrase(text)
+    if phrase is not None:
+        return phrase
+    if dash := _DASH_RANGE.match(text):
+        return ((">=", dash.group(1)), ("<=", dash.group(2)))
+    pairs = _OP_VERSION.findall(text)
+    if pairs and _OP_VERSION.sub("", text).strip() == "":
+        return tuple(("==" if op in ("=", "==") else op, v) for op, v in pairs)
+    if re.fullmatch(r"\s*v?[0-9][0-9A-Za-z.+~-]*\s*", text):
+        return (("==", text.strip()),)
+    return None
+
+
+def _has_upper(constraints: tuple[tuple[Op, str], ...]) -> bool:
+    return any(op in ("<", "<=", "==") for op, _ in constraints)
+
+
+def parse_range_texts(text: str) -> list[Interval] | None:
+    """Parse a vulnerable-version range into intervals; ``None`` if it can't be read.
+
+    The usual GitHub form is one range: ``>= 1.0, < 1.2``. Some maintainers list one range per
+    release line instead, and then the commas mean "or":
+    ``<= 1.2.7, <= 1.3.2``, ``>= 2.0.0 < 2.0.13, >= 2.1.0 < 2.2.9``, ``7.2.10 and below, 8.0.5 and
+    below``. A bare upper bound in such a list covers its own release line only: ``<= 1.3.2``
+    there means 1.3.0 to 1.3.2, not everything below. ``N/A`` means nothing is affected.
+    """
+    text = _NOTE.sub(" ", unicodedata.normalize("NFKC", text)).strip()
+    if _NONE.match(text):
+        return []
+    parts = [p.strip() for p in text.split(",") if p.strip()]
+    items = [_item(p) for p in parts]
+    if not parts or any(i is None for i in items):
+        single = parse_range_text(text)
+        return [single] if single else None
+    constraint_sets = [i for i in items if i is not None]
+    if len(constraint_sets) > 1 and sum(_has_upper(c) for c in constraint_sets) > 1:
+        bare = [c for c in constraint_sets if all(op in ("<", "<=") for op, _ in c)]
+        lowest = sort_versions([c[0][1] for c in bare])[:1]
+        intervals = []
+        for c in constraint_sets:
+            if c in bare and c[0][1] not in lowest:
+                c = ((">=", _branch(c[0][1])), *c)
+            intervals.append(Interval(c))
+        return intervals
+    return [Interval(tuple(con for c in constraint_sets for con in c))]
 
 
 def parse_range_text(text: str) -> Interval | None:
     """Parse a GitHub-style range: ``< 1.2``, ``>= 1.0, < 1.2``, ``1.0 - 1.2``, ``= 1.1``."""
-    text = text.strip()
+    text = _NOTE.sub(" ", text).strip()
     if not text:
         return None
+    phrase = _phrase(text)
+    if phrase is not None:
+        return Interval(phrase)
     dash = _DASH_RANGE.match(text)
     if dash:
         return Interval(((">=", dash.group(1)), ("<=", dash.group(2))))
@@ -251,10 +375,18 @@ def parse_range_text(text: str) -> Interval | None:
 
 
 def split_versions(text: str | None) -> list[str]:
-    """``"3.1.2, 3.2.0"`` → ``["3.1.2", "3.2.0"]``."""
+    """``"3.1.2, 3.2.0"`` → ``["3.1.2", "3.2.0"]``; ``"8.1.4 and above"`` → ``["8.1.4"]``.
+
+    Placeholders such as ``TBD`` are dropped.
+    """
     if not text:
         return []
-    return [v.strip() for v in text.split(",") if v.strip()]
+    versions = []
+    for part in unicodedata.normalize("NFKC", text).split(","):
+        match = re.match(r"^\s*(?:>=?\s*)?v?([0-9][0-9A-Za-z.+~-]*)", part)
+        if match:
+            versions.append(match.group(1).rstrip(".-"))
+    return versions
 
 
 def spec_from_ranges(
@@ -267,26 +399,38 @@ def spec_from_ranges(
     """
     spec = AffectedSpec()
     for index, (vulnerable, patched) in enumerate(ranges):
-        interval = parse_range_text(vulnerable or "")
-        if interval is None:
+        intervals = parse_range_texts(vulnerable or "")
+        fixes = split_versions(patched)
+        if intervals is None and fixes:
+            # Free text ("through current master", "0.54.1 through 0.55.7 (latest)") with a
+            # fix: read it as "everything before the fix" of each release line.
+            intervals = [Interval(())]
+        if intervals is None:
             spec.unparsed.append(vulnerable or "")
         else:
             more = extra[index] if extra else ()
-            more += _upper_bound_from_patched(interval, split_versions(patched))
-            spec.intervals.append(Interval(interval.constraints + more))
-        spec.fixed.extend(v for v in split_versions(patched) if v not in spec.fixed)
+            for interval in intervals:
+                for closed in _close_with_patched(interval, fixes):
+                    spec.intervals.append(Interval(closed.constraints + more))
+        spec.fixed.extend(v for v in fixes if v not in spec.fixed)
     return spec
 
 
-def _upper_bound_from_patched(interval: Interval, patched: list[str]) -> tuple[tuple[Op, str], ...]:
-    """Close an open-ended range with its first patched version.
+def _close_with_patched(interval: Interval, patched: list[str]) -> list[Interval]:
+    """Close an open-ended range with its patched versions, one release line each.
 
-    Maintainers sometimes type only ``>= 2.0.0`` and list the fix (``2.20.9``) separately.
-    Read literally, every later version would be affected. The first patched version above the
-    lower bound is the end of the range, which is also how GitHub's Dependabot reads it.
+    Maintainers sometimes type only ``>= 2.0.0`` (or "All versions") and list the fixes
+    separately. Read literally, every later version would be affected. With fixes ``6.2.20,
+    7.2.11, 7.4.6`` the affected versions are: below 6.2.20, 7.2.x below 7.2.11, 7.4.x below
+    7.4.6. A version above every fix is not affected; Dependabot reads ranges the same way.
     """
-    if not patched or any(op in ("<", "<=", "==") for op, _ in interval.constraints):
-        return ()
+    if not patched or not _open_ended(interval):
+        return [interval]
     lower = [bound for op, bound in interval.constraints if op in (">", ">=")]
-    candidates = [v for v in sort_versions(patched) if not lower or compare(v, lower[0]) in (1, 0)]
-    return (("<", candidates[0]),) if candidates else ()
+    fixes = [v for v in sort_versions(patched) if not lower or compare(v, lower[0]) in (1, 0)]
+    if not fixes:
+        return [interval]
+    closed = [Interval((*interval.constraints, ("<", fixes[0])))]
+    for fix in fixes[1:]:
+        closed.append(Interval((*interval.constraints, (">=", _branch(fix)), ("<", fix))))
+    return closed

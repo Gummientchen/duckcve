@@ -22,7 +22,7 @@ def fetch(client: httpx2.Client, repo: str, token: str | None = None) -> list[Fe
     advisories: list[FetchedAdvisory] = []
     while url:
         data, response = request_json(client, "GET", url, params=params, headers=headers)
-        advisories.extend(parse(item) for item in data if _is_live(item))
+        advisories.extend(parse(item, repo) for item in data if _is_live(item))
         match = _NEXT_LINK.search(response.headers.get("link", ""))
         url, params = (match.group(1), None) if match else (None, None)
     return advisories
@@ -32,7 +32,7 @@ def _is_live(item: dict[str, Any]) -> bool:
     return item.get("state", "published") == "published" and not item.get("withdrawn_at")
 
 
-def parse(item: dict[str, Any]) -> FetchedAdvisory:
+def parse(item: dict[str, Any], repo: str | None = None) -> FetchedAdvisory:
     aliases = {item["ghsa_id"]}
     if item.get("cve_id"):
         aliases.add(item["cve_id"])
@@ -45,7 +45,7 @@ def parse(item: dict[str, Any]) -> FetchedAdvisory:
     ]
     scores.append((item.get("cvss") or {}).get("score"))
     valid = [float(s) for s in scores if s]
-    vulns = item.get("vulnerabilities") or []
+    vulns = _own_packages(item.get("vulnerabilities") or [], repo)
     return FetchedAdvisory(
         source=Source.GITHUB,
         source_id=item["ghsa_id"],
@@ -62,6 +62,25 @@ def parse(item: dict[str, Any]) -> FetchedAdvisory:
             [_go_major(v.get("package") or {}) for v in vulns],
         ),
     )
+
+
+def _own_packages(vulns: list[dict[str, Any]], repo: str | None) -> list[dict[str, Any]]:
+    """Drop entries for other packages that an advisory also lists.
+
+    runc's advisories sometimes list ``github.com/opencontainers/selinux`` next to runc itself,
+    with its own (much higher) version numbers. Kept: packages named after the repository, and
+    product entries without an ecosystem (moby lists one called "Docker Engine").
+    """
+    if not repo or len(vulns) < 2:
+        return vulns
+    name = repo.split("/")[-1].lower()
+
+    def own(vuln: dict[str, Any]) -> bool:
+        package = vuln.get("package") or {}
+        return name in (package.get("name") or "").lower() or not package.get("ecosystem")
+
+    kept = [v for v in vulns if own(v)]
+    return kept or vulns
 
 
 _GO_MAJOR_SUFFIX = re.compile(r"/v(\d+)(?:/|$)")

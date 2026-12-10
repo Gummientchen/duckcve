@@ -113,6 +113,13 @@ def parse(cve: dict[str, Any], cpe: str | None) -> FetchedAdvisory | None:
     description = next(
         (d["value"] for d in cve.get("descriptions") or [] if d.get("lang") == "en"), None
     )
+    affected = AffectedSpec()
+    if cpe:
+        affected = affected_from_configurations(cve.get("configurations") or [], cpe)
+        if not affected.intervals and not affected.unparsed:
+            # The CPE search also returns CVEs where the product is only the platform
+            # ("vulnerable": false), e.g. an extension running on PostgreSQL.
+            return None
     return FetchedAdvisory(
         source=Source.NVD,
         source_id=cve["id"],
@@ -122,9 +129,7 @@ def parse(cve: dict[str, Any], cpe: str | None) -> FetchedAdvisory | None:
         url=f"https://nvd.nist.gov/vuln/detail/{cve['id']}",
         published=parse_time(cve.get("published")),
         modified=parse_time(cve.get("lastModified")),
-        affected=affected_from_configurations(cve.get("configurations") or [], cpe)
-        if cpe
-        else AffectedSpec(),
+        affected=affected,
     )
 
 
@@ -142,6 +147,12 @@ def affected_from_configurations(configurations: list[dict[str, Any]], cpe: str)
                 criteria = match.get("criteria") or ""
                 if not match.get("vulnerable") or _cpe_key(criteria) != wanted:
                     continue
+                if _cpe_version(criteria) == "-" and not _has_range(match):
+                    # "-" means "not applicable": no version to compare with.
+                    note = f"NVD lists {criteria} without a version"
+                    if note not in spec.unparsed:
+                        spec.unparsed.append(note)
+                    continue
                 interval = _interval(criteria, match)
                 if interval not in spec.intervals:
                     spec.intervals.append(interval)
@@ -149,6 +160,15 @@ def affected_from_configurations(configurations: list[dict[str, Any]], cpe: str)
                 if fixed and fixed not in spec.fixed:
                     spec.fixed.append(fixed)
     return spec
+
+
+def _cpe_version(criteria: str) -> str:
+    parts = criteria.split(":")
+    return parts[5] if len(parts) > 5 else "*"
+
+
+def _has_range(match: dict[str, Any]) -> bool:
+    return any(k.startswith("version") and match.get(k) for k in match)
 
 
 def _interval(criteria: str, match: dict[str, Any]) -> Interval:
