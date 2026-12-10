@@ -62,7 +62,7 @@ One place where a product runs.
 - **used_by**: optional links to other installations. Example: the `django 5.2.4` installation is used by the
   `paperless-ngx 3.5.1` installation. This is the "where is it used" chain; the overview and every notification
   show it as `paperless-ngx 3.5.1 ← django 5.2.4`. Cycles are rejected.
-- **tags**: free-form labels for grouping, filtering and ranking, e.g. `host:dockerhost`, `stack:media`,
+- **tags**: free-form labels for grouping, filtering and ranking, e.g. `host:server1`, `stack:media`,
   `exposure:public`, `critical`. Tags answer "show me everything on host X"; `used_by` answers
   "which app does this library put at risk". Both are needed.
 - enabled (stop watching without deleting)
