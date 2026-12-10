@@ -1,4 +1,4 @@
-# cve-watch: design
+# duckCVE: design
 
 A small self-hosted app that watches CVEs and security advisories for the software you run,
 and tells you when one actually matters, and to what.
@@ -6,7 +6,7 @@ and tells you when one actually matters, and to what.
 It is meant as a light alternative to running OpenCVE yourself (Airflow, Postgres, Redis and tens of GB of
 local CVE data): one container, one SQLite file, and the public advisory APIs.
 
-Status: design agreed, nothing built yet.
+Status: first slice built (products, installations, tags, impact chains, API tokens). No advisory fetching, notifications or web UI yet.
 
 ## Goals
 
@@ -136,10 +136,11 @@ stop the others.
 
 The app holds notification secrets (Apprise URLs) and API tokens, so the UI must never be open by accident.
 
-- `CVEWATCH_AUTH_MODE`, required, no default:
+- `DUCKCVE_AUTH_MODE`, required, no default:
   - `proxy`: UI requests must carry the user header set by the forward-auth proxy (configurable, e.g.
     `X-authentik-username`, `Remote-User`) **and** come from a trusted proxy address (configurable CIDRs).
-    Anything else gets 401.
+    Anything else gets 401. The proxy **must overwrite** a client-supplied copy of that header
+    (authentik's `authResponseHeaders` and Authelia do).
   - `none`: no UI auth at all, for local testing. Logged loudly at startup.
 - API: tokens only, hashed at rest, compared in constant time.
 - Secrets (Apprise URLs, NVD/GitHub API keys) are never returned in full by the API or shown in the UI.
@@ -154,7 +155,7 @@ The app holds notification secrets (Apprise URLs) and API tokens, so the UI must
 
 ## Repository practices (public repo)
 
-- Layout: `src/cve_watch/` (package), `tests/`, `docs/`, `pyproject.toml`, `compose.yaml`, `Dockerfile`.
+- Layout: `src/duckcve/` (package), `tests/`, `docs/`, `pyproject.toml`, `compose.yaml`, `Dockerfile`.
 - Tooling: ruff (lint + format), mypy or pyright, pytest; the same checks run in CI on every push and PR.
 - Dependencies pinned with a lock file; Dependabot or Renovate for updates; base image pinned by digest.
 - Files: `README.md`, `LICENSE`, `SECURITY.md` (how to report vulnerabilities), `CHANGELOG.md`,
@@ -167,6 +168,3 @@ The app holds notification secrets (Apprise URLs) and API tokens, so the UI must
 - The UI's about page and the README carry the data attributions: the NVD notice ("This product uses the
   NVD API but is not endorsed or certified by the NVD"), and CC BY 4.0 credit for the GitHub Advisory Database.
 
-## Open questions
-
-- Final name: check that `cve-watch` isn't taken by a well-known project or image.

@@ -1,0 +1,20 @@
+# Example deployment. Pin the image to a release tag; never use `latest`.
+services:
+  duckcve:
+    image: ghcr.io/gummientchen/duckcve:0.1.0
+    restart: unless-stopped
+    ports:
+      # Only the reverse proxy should reach this port.
+      - "127.0.0.1:8000:8000"
+    environment:
+      # Required. "proxy": a forward-auth reverse proxy logs users in. "none": no auth (testing only).
+      DUCKCVE_AUTH_MODE: proxy
+      # Header the proxy uses for the user name, e.g. X-authentik-username (authentik) or Remote-User.
+      DUCKCVE_PROXY_USER_HEADER: X-authentik-username
+      # Addresses the proxy connects from (as seen inside the container), comma-separated CIDRs.
+      DUCKCVE_TRUSTED_PROXIES: 172.16.0.0/12
+    volumes:
+      - duckcve-data:/data
+
+volumes:
+  duckcve-data:
