@@ -336,3 +336,12 @@ def test_pages_link_assets_by_path_not_by_absolute_url(ui: TestClient) -> None:
     assert 'src="/static/app.js?v=' in page
     assert "http://testserver" not in page
     assert ui.get("/static/style.css").status_code == 200
+
+
+def test_notification_table_hides_apprise_options(ui: TestClient) -> None:
+    data = {"name": "sink", "apprise_url": "json://localhost:9/", "min_severity": "high"}
+    assert post(ui, "/notifications", data).status_code == 303
+    page = ui.get("/notifications").text
+    assert ">json://localhost:9/<" in page
+    assert "method=POST" not in page  # Apprise's default options stay on the target's page
+    assert 'class="actions"' in page

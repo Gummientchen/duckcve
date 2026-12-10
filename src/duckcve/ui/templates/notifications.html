@@ -17,11 +17,11 @@
   <tr><th>Target</th><th>Sends</th><th>Rules</th><th>Last sent</th><th></th></tr>
   {% for t in targets %}
   <tr>
-    <td><a href="/notifications/{{ t.id }}">{{ t.name }}</a>{% if not t.enabled %} <span class="badge unclear">off</span>{% endif %}<br><span class="mono small muted">{{ t.url }}</span></td>
+    <td><a href="/notifications/{{ t.id }}">{{ t.name }}</a>{% if not t.enabled %} <span class="badge unclear">off</span>{% endif %}<br><span class="mono small muted wrap" title="options: see the target's page">{{ t.url | without_options }}</span></td>
     <td class="small">{{ ["alerts" if t.immediate, "digest" if t.digest] | select | join(" + ") or "nothing" }}</td>
     <td class="small">{{ t.min_severity }}+{% if t.kev_only %} · known exploited only{% endif %}{% if t.only_affected %} · no unclear{% endif %}{% for tag in t.tags %} <span class="tag">{{ tag }}</span>{% endfor %}</td>
     <td class="small">{{ t.last_sent_at | ago }}{% if t.last_error %}<br><span class="badge failed">error</span> {{ t.last_error }}{% endif %}</td>
-    <td>
+    <td class="actions">
       <form class="inline" method="post" action="/notifications/{{ t.id }}/test">{{ csrf_field() }}<button class="small">Test</button></form>
       <form class="inline" method="post" action="/notifications/{{ t.id }}/delete" data-confirm="Delete target {{ t.name }}?">{{ csrf_field() }}<button class="small danger">Delete</button></form>
     </td>

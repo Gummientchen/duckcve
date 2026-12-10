@@ -16,6 +16,13 @@ from duckcve import __version__
 
 HERE = Path(__file__).parent
 templates = Jinja2Templates(directory=HERE / "templates")
+
+
+def _without_options(url: str) -> str:
+    """The Apprise URL without its query: Apprise appends a long list of default options."""
+    return url.split("?", 1)[0]
+
+
 CSRF_COOKIE = "duckcve_csrf"
 CSRF_FIELD = "csrf"
 
@@ -60,6 +67,7 @@ templates.env.filters["ago"] = _ago
 templates.env.filters["ranges"] = _ranges
 templates.env.filters["when"] = _when
 templates.env.filters["pct"] = _pct
+templates.env.filters["without_options"] = _without_options
 templates.env.globals["version"] = __version__
 
 
