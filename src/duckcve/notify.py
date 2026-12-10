@@ -122,7 +122,7 @@ def _fix(item: Assessed) -> str:
 
 def _link(item: Assessed, base_url: str | None) -> str:
     if base_url:
-        return f"{base_url.rstrip('/')}/api/v1/findings/{item.out.id}"
+        return f"{base_url.rstrip('/')}/findings/{item.out.id}"  # the web page, not the API
     return item.out.advisory.urls[0] if item.out.advisory.urls else ""
 
 
@@ -146,7 +146,7 @@ def format_alert(item: Assessed, base_url: str | None = None) -> tuple[str, str]
     return title, "\n".join(line for line in lines if line)
 
 
-def format_digest(items: Sequence[Assessed]) -> tuple[str, str]:
+def format_digest(items: Sequence[Assessed], base_url: str | None = None) -> tuple[str, str]:
     title = f"duckCVE digest: {len(items)} new finding{'s' if len(items) != 1 else ''}"
     by_top: dict[str, list[Assessed]] = defaultdict(list)
     for item in items[:DIGEST_LIMIT]:
@@ -163,6 +163,8 @@ def format_digest(items: Sequence[Assessed]) -> tuple[str, str]:
         blocks.append("\n".join(lines))
     if len(items) > DIGEST_LIMIT:
         blocks.append(f"…and {len(items) - DIGEST_LIMIT} more.")
+    if base_url:
+        blocks.append(f"All findings: {base_url.rstrip('/')}/findings")
     return title, "\n\n".join(blocks)
 
 
@@ -221,7 +223,7 @@ def _dispatch(
             for item in mine:
                 if _send(target, *format_alert(item, base_url)):
                     delivered.add(item.finding.id)
-        elif _send(target, *format_digest(mine)):
+        elif _send(target, *format_digest(mine, base_url)):
             delivered.update(a.finding.id for a in mine)
 
     now = datetime.now(UTC)

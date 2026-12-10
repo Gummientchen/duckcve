@@ -122,7 +122,8 @@ def test_critical_alert_has_chain_tags_and_fix(
     assert "paperless 3.5.1 ← django 5.2.4" in message["body"]
     assert "update django 5.2.4 → 5.2.17" in message["body"]
     assert "exposure:public" in message["body"]
-    assert "https://duckcve.example.org/api/v1/findings/" in message["body"]
+    assert "https://duckcve.example.org/findings/" in message["body"]
+    assert "/api/" not in message["body"]  # a link people can open, not the API
 
     run(api)  # not sent twice
     assert len(sent) == 1
@@ -152,6 +153,7 @@ def test_high_goes_to_digest_not_alert(
     assert sent[0]["title"] == "duckCVE digest: 1 new finding"
     assert "**paperless** (exposure:public)" in sent[0]["body"]
     assert "high 7.5" in sent[0]["body"]
+    assert sent[0]["body"].endswith("All findings: https://duckcve.example.org/findings")
     assert api.post("/api/v1/digest").json() == {"delivered": 0}  # only once
 
 
