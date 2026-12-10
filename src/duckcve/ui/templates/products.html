@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% from "_forms.html" import product_form with context %}
+{% block title %}Products{% endblock %}
+{% block content %}
+<h1>Products</h1>
+<p class="sub">What to watch: a piece of software and where its advisories are published. Where it runs and at which version goes into <a href="/installations">installations</a>.</p>
+
+{% if products %}
+<div class="table-wrap"><table>
+  <tr><th>Name</th><th>Kind</th><th>Sources</th><th>Installations</th><th>Last fetched</th></tr>
+  {% for p in products %}
+  <tr>
+    <td><a href="/products/{{ p.id }}">{{ p.name }}</a>{% if p.vendor %} <span class="muted small">{{ p.vendor }}</span>{% endif %}</td>
+    <td>{{ p.kind }}</td>
+    <td class="small">
+      {% if p.github_repo %}<span class="tag">GitHub {{ p.github_repo }}</span>{% endif %}
+      {% if p.osv_package %}<span class="tag">OSV {{ p.osv_package }}</span>{% endif %}
+      {% if p.nvd_cpe %}<span class="tag">NVD CPE</span>{% endif %}
+      {% if p.keywords %}<span class="tag">NVD keywords</span>{% endif %}
+    </td>
+    <td>{{ used[p.id] or 0 }}</td>
+    <td class="small muted">{{ last_fetched.get(p.id) | ago }}</td>
+  </tr>
+  {% endfor %}
+</table></div>
+{% else %}
+<div class="panel empty">No products yet.</div>
+{% endif %}
+
+<h2>Add a product</h2>
+<div class="panel">{{ product_form(form or {}, "/products", "Add product", kinds, csrf) }}</div>
+{% endblock %}

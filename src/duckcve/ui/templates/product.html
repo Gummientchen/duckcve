@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% from "_macros.html" import csrf_field with context %}
+{% from "_forms.html" import product_form with context %}
+{% block title %}{{ p.name }}{% endblock %}
+{% block content %}
+<p class="small"><a href="/products">← Products</a></p>
+<div class="toolbar">
+  <div><h1>{{ p.name }}</h1><p class="sub">{{ p.kind }}{% if p.vendor %} by {{ p.vendor }}{% endif %}{% if p.homepage %} · <a href="{{ p.homepage }}" rel="noopener noreferrer" target="_blank">homepage</a>{% endif %}</p></div>
+  <span class="spacer"></span>
+  <form method="post" action="/products/{{ p.id }}/fetch">{{ csrf_field() }}<button>Fetch this product now</button></form>
+</div>
+
+<h2>Installations</h2>
+{% if installs %}
+<div class="table-wrap"><table>
+  <tr><th>Label</th><th>Version</th><th>Tags</th></tr>
+  {% for i in installs %}<tr><td><a href="/installations/{{ i.id }}">{{ i.label }}</a></td><td>{{ i.version or "–" }}</td><td>{% for t in i.tags %}<span class="tag">{{ t }}</span>{% endfor %}</td></tr>{% endfor %}
+</table></div>
+{% else %}
+<div class="panel empty">Not installed anywhere yet. <a href="/installations">Add an installation</a> to get findings.</div>
+{% endif %}
+
+<h2>Edit</h2>
+<div class="panel">{{ product_form(p, "/products/" ~ p.id, "Save", kinds, csrf) }}</div>
+
+<h2>Delete</h2>
+<form method="post" action="/products/{{ p.id }}/delete" data-confirm="Delete {{ p.name }} and its stored advisories?">{{ csrf_field() }}<button class="danger">Delete product</button> <span class="muted small">Only possible without installations.</span></form>
+{% endblock %}

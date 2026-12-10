@@ -4,14 +4,20 @@ import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.exception_handlers import http_exception_handler
+from fastapi.responses import Response
+from fastapi.staticfiles import StaticFiles
 from sqlalchemy import Engine
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from duckcve import __version__, api
 from duckcve.auth import UserPrincipal
 from duckcve.config import AuthMode, Settings, get_settings
 from duckcve.db import make_engine, make_sessionmaker
 from duckcve.migrate import upgrade
+from duckcve.ui import common as ui_common
+from duckcve.ui import routes as ui_routes
 
 log = logging.getLogger("duckcve")
 
@@ -54,6 +60,30 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None) -
     app.state.settings = settings
     app.state.sessionmaker = make_sessionmaker(engine)
     app.include_router(api.router)
+    app.include_router(ui_routes.router)
+    app.mount("/static", StaticFiles(directory=ui_common.HERE / "static"), name="static")
+
+    @app.middleware("http")
+    async def security_headers(request: Request, call_next):  # type: ignore[no-untyped-def]
+        response: Response = await call_next(request)
+        if not request.url.path.startswith("/api/docs"):
+            for name, value in ui_common.SECURITY_HEADERS.items():
+                response.headers.setdefault(name, value)
+        return response
+
+    @app.exception_handler(StarletteHTTPException)
+    async def html_errors(request: Request, exc: StarletteHTTPException) -> Response:
+        """The UI gets an HTML page; the API and health checks keep JSON."""
+        path = request.url.path
+        wants_html = "text/html" in request.headers.get("accept", "")
+        if path.startswith(("/api", "/healthz", "/whoami", "/static")) or not wants_html:
+            return await http_exception_handler(request, exc)
+        return ui_common.templates.TemplateResponse(
+            request,
+            "error.html",
+            {"status_code": exc.status_code, "detail": exc.detail, "path": path},
+            status_code=exc.status_code,
+        )
 
     @app.get("/healthz", include_in_schema=False)
     def healthz() -> dict[str, str]:

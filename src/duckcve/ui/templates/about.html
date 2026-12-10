@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}About{% endblock %}
+{% block content %}
+<h1>About duckCVE</h1>
+<p class="sub">A self-hosted watcher for security advisories affecting the software you run. Version {{ version }}, MIT licensed.</p>
+
+<h2>How it decides</h2>
+<div class="panel">
+  <ol>
+    <li>A <a href="/products">product</a> says where its advisories are published. Every fetch collects them from all its sources and merges duplicates (a GHSA and its CVE are one advisory).</li>
+    <li>Each <a href="/installations">installation's</a> version is checked against the advisory's affected ranges: <strong>yes</strong>, <strong>no</strong> or <strong>unclear</strong> (version data that can't be matched reliably). Yes and unclear become findings.</li>
+    <li>Findings are <strong>important</strong> when they are high or critical, known exploited, or likely to be exploited (EPSS). Critical and known-exploited ones are alerted immediately; the rest go into the daily digest.</li>
+    <li>Findings resolve by themselves when the version passes the fix. What was already known when watching started is recorded as baseline and not notified.</li>
+  </ol>
+</div>
+
+<h2>Data sources</h2>
+<div class="panel">
+  <ul>
+    <li><a href="https://github.com/advisories" rel="noopener noreferrer" target="_blank">GitHub Security Advisories</a> (repository advisories)</li>
+    <li><a href="https://osv.dev" rel="noopener noreferrer" target="_blank">OSV</a>, the open source vulnerability database</li>
+    <li><a href="https://nvd.nist.gov" rel="noopener noreferrer" target="_blank">NVD</a>. This product uses the NVD API but is not endorsed or certified by the NVD.</li>
+    <li><a href="https://www.cisa.gov/known-exploited-vulnerabilities-catalog" rel="noopener noreferrer" target="_blank">CISA Known Exploited Vulnerabilities</a> catalog</li>
+    <li><a href="https://www.first.org/epss/" rel="noopener noreferrer" target="_blank">FIRST EPSS</a> exploit prediction scores</li>
+  </ul>
+</div>
+<p class="muted small">Notifications through <a href="https://github.com/caronc/apprise" rel="noopener noreferrer" target="_blank">Apprise</a> · {{ targets }} target(s) configured.</p>
+{% endblock %}

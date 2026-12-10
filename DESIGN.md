@@ -6,7 +6,7 @@ and tells you when one actually matters, and to what.
 It is meant as a light alternative to running OpenCVE yourself (Airflow, Postgres, Redis and tens of GB of
 local CVE data): one container, one SQLite file, and the public advisory APIs.
 
-Status: everything below is built and usable through the API except the web UI.
+Status: everything below is built, in the web UI and the API.
 
 ## Goals
 
@@ -149,10 +149,14 @@ The app holds notification secrets (Apprise URLs) and API tokens, so the UI must
 - API: tokens only, hashed at rest, compared in constant time.
 - Secrets (Apprise URLs, NVD/GitHub API keys) are never returned in full by the API or shown in the UI.
 - No outbound requests except to the configured sources and notification targets.
+- Web UI forms: CSRF token (double-submit cookie, `SameSite=Strict`) plus an `Origin` check. Strict
+  Content-Security-Policy (`'self'` only, no inline scripts or styles), `X-Frame-Options: DENY`,
+  `nosniff`. Redirect targets are checked to be local paths. New API tokens are shown once, in the
+  response body, never in a URL.
 
 ## Tech
 
-- Python, FastAPI (API + OpenAPI docs), server-rendered pages with Jinja + HTMX (no JS build step),
+- Python, FastAPI (API + OpenAPI docs), server-rendered pages with Jinja and plain HTML forms (no JS framework, no build step),
   SQLite on one volume with migrations (Alembic), APScheduler with cron triggers, Apprise as a library.
 - One container image, published to GHCR by GitHub Actions on version tags (SemVer), never `latest` only.
 - Example `compose.yaml` in the repo; deployment specifics of any one homelab stay out of this repo.

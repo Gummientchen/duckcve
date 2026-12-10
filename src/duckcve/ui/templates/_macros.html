@@ -1,0 +1,48 @@
+{% macro csrf_field() %}<input type="hidden" name="csrf" value="{{ csrf }}">{% endmacro %}
+
+{% macro severity(advisory) -%}
+<span class="badge {{ advisory.severity }}">{{ advisory.severity }}{% if advisory.score is not none %} {{ "%.1f"|format(advisory.score) }}{% endif %}</span>
+{%- endmacro %}
+
+{% macro chain(paths) -%}
+{% for p in paths %}{% for r in p.path %}{{ r.label }} {{ r.version or "?" }}{% if not loop.last %} ← {% endif %}{% endfor %}{% if not loop.last %}<br>{% endif %}{% endfor %}
+{%- endmacro %}
+
+{% macro tags(names) -%}
+{% for t in names %}<span class="tag">{{ t }}</span>{% endfor %}
+{%- endmacro %}
+
+{% macro state_buttons(f, back) -%}
+{% if f.state != "acknowledged" and f.state in ("new",) %}
+<form class="inline" method="post" action="/findings/{{ f.id }}/state">{{ csrf_field() }}<input type="hidden" name="state" value="acknowledged"><input type="hidden" name="back" value="{{ back }}"><button class="small">Acknowledge</button></form>
+{% endif %}
+{% if f.state in ("new", "acknowledged") %}
+<form class="inline" method="post" action="/findings/{{ f.id }}/state" data-confirm="Mark as not affected? It reopens when the version changes.">{{ csrf_field() }}<input type="hidden" name="state" value="not_affected"><input type="hidden" name="back" value="{{ back }}"><button class="small">Not affected</button></form>
+{% endif %}
+{% if f.state in ("acknowledged", "not_affected") %}
+<form class="inline" method="post" action="/findings/{{ f.id }}/state">{{ csrf_field() }}<input type="hidden" name="state" value="new"><input type="hidden" name="back" value="{{ back }}"><button class="small">Reopen</button></form>
+{% endif %}
+{%- endmacro %}
+
+{% macro finding_card(f, urgent=false, public=false, back="/") -%}
+<div class="finding sev-{{ f.advisory.severity }}">
+  <div class="head">
+    {% if f.advisory.kev %}<span class="badge kev">known exploited{% if f.advisory.known_ransomware %} · ransomware{% endif %}</span>{% endif %}
+    {{ severity(f.advisory) }}
+    {% if public %}<span class="badge public">public</span>{% endif %}
+    {% if f.affected == "unclear" %}<span class="badge unclear">version unclear</span>{% endif %}
+    {% if f.state != "new" %}<span class="badge low">{{ f.state | replace("_", " ") }}</span>{% endif %}
+    <a class="title" href="/findings/{{ f.id }}">{{ f.advisory.key }}</a>
+    <span>{{ f.advisory.title or "" }}</span>
+  </div>
+  <div class="chain">{{ chain(f.impact) }}</div>
+  <div class="meta">
+    <span>{% if f.fix_version %}Fix: update {{ f.installation.label }} to <strong>{{ f.fix_version }}</strong>{% elif f.fixed_versions %}Fixed in {{ f.fixed_versions | join(", ") }}{% else %}No fix known yet{% endif %}</span>
+    <span>EPSS {{ f.advisory.epss | pct }}</span>
+    <span>found {{ f.first_seen | ago }}</span>
+    {% set all_tags = f.impact | map(attribute="tags") | sum(start=[]) | unique | list %}
+    {% if all_tags %}<span>{{ tags(all_tags) }}</span>{% endif %}
+  </div>
+  <div class="actions">{{ state_buttons(f, back) }}</div>
+</div>
+{%- endmacro %}

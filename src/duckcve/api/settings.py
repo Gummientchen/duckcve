@@ -46,7 +46,10 @@ def update_settings(request: Request, body: SettingsUpdate, session: SessionDep)
 
 @router.get("/overview", tags=["findings"])
 def overview(session: SessionDep) -> list[OverviewItem]:
-    """Open findings that matter, most urgent first: known exploited, public, affected, CVSS."""
+    """Open findings that matter, most urgent first.
+
+    Order: known exploited, critical, public, affected, CVSS, EPSS.
+    """
     rs = runtime_settings.load(session)
     return [
         OverviewItem(**a.out.model_dump(), urgent=a.urgent, public=a.public)

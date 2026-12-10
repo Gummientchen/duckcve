@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% from "_macros.html" import csrf_field with context %}
+{% block title %}Settings{% endblock %}
+{% block content %}
+<h1>Settings</h1>
+<p class="sub">Schedule and what counts as important. Changes apply immediately.</p>
+
+<form method="post" action="/settings" class="panel">
+  {{ csrf_field() }}
+  <h3>Schedule</h3>
+  <div class="form-grid">
+    <div>
+      <label for="fetch_cron">Fetch advisories <span class="hint">cron: minute hour day month weekday</span></label>
+      <input type="text" id="fetch_cron" name="fetch_cron" value="{{ s.fetch_cron }}" class="mono" required>
+      <p class="small muted">Next: {% if s.next_fetch %}{{ s.next_fetch | when }} ({{ s.next_fetch | ago }}){% else %}scheduler off{% endif %}</p>
+    </div>
+    <div>
+      <label for="digest_cron">Send the daily digest</label>
+      <input type="text" id="digest_cron" name="digest_cron" value="{{ s.digest_cron }}" class="mono" required>
+      <p class="small muted">Next: {% if s.next_digest %}{{ s.next_digest | when }} ({{ s.next_digest | ago }}){% else %}scheduler off{% endif %}</p>
+    </div>
+    <div>
+      <label for="timezone">Time zone <span class="hint">IANA name, e.g. Europe/Zurich</span></label>
+      <input type="text" id="timezone" name="timezone" value="{{ s.timezone }}" required>
+    </div>
+  </div>
+  <p class="small muted">Examples: <code>0 5 * * *</code> daily at 05:00 · <code>0 */6 * * *</code> every 6 hours · <code>30 6 * * 1-5</code> weekdays at 06:30.</p>
+
+  <h3>Importance</h3>
+  <div class="form-grid">
+    <div>
+      <label for="min_severity">Important from severity</label>
+      <select id="min_severity" name="min_severity">{% for sv in severities %}<option value="{{ sv.value }}" {{ 'selected' if s.min_severity == sv.value else '' }}>{{ sv.value }}</option>{% endfor %}</select>
+    </div>
+    <div>
+      <label for="epss_threshold">…or from EPSS probability <span class="hint">0 to 1; 0.1 = 10%</span></label>
+      <input type="number" id="epss_threshold" name="epss_threshold" min="0" max="1" step="0.01" value="{{ s.epss_threshold }}">
+    </div>
+    <div>
+      <label for="public_tag">Public tag <span class="hint">ranks internet-facing installations first</span></label>
+      <input type="text" id="public_tag" name="public_tag" value="{{ s.public_tag }}">
+    </div>
+  </div>
+  <p class="small muted">Known exploited (CISA KEV) always counts as important.</p>
+  <div class="form-actions"><button class="primary">Save settings</button> <a class="button" href="/runs">Fetch runs</a></div>
+</form>
+
+<h2>API tokens</h2>
+<p class="sub">For scripts and agents updating versions through the <a href="/api/docs">API</a> (<code>Authorization: Bearer …</code>).</p>
+{% if new_token %}
+<div class="secret-once">
+  <strong>Token “{{ new_token_name }}” created.</strong> Copy it now; it is not shown again.
+  <code>{{ new_token }}</code>
+</div>
+{% endif %}
+{% if tokens %}
+<div class="table-wrap"><table>
+  <tr><th>Name</th><th>Starts with</th><th>Created</th><th>Last used</th><th></th></tr>
+  {% for t in tokens %}
+  <tr>
+    <td>{{ t.name }}</td><td class="mono">{{ t.prefix }}…</td>
+    <td class="small">{{ t.created_at | when }}{% if t.created_by %} by {{ t.created_by }}{% endif %}</td>
+    <td class="small">{{ t.last_used_at | ago }}</td>
+    <td><form method="post" action="/tokens/{{ t.id }}/delete" data-confirm="Revoke token {{ t.name }}? Clients using it stop working.">{{ csrf_field() }}<button class="small danger">Revoke</button></form></td>
+  </tr>
+  {% endfor %}
+</table></div>
+{% endif %}
+<form method="post" action="/tokens" class="panel toolbar" autocomplete="off">
+  {{ csrf_field() }}
+  <label for="token_name" class="sr">Name</label>
+  <input type="text" id="token_name" name="name" placeholder="name, e.g. update-agent" required maxlength="100">
+  <button class="primary">Create token</button>
+</form>
+{% endblock %}

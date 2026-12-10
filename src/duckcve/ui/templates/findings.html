@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% from "_macros.html" import finding_card with context %}
+{% block title %}Findings{% endblock %}
+{% block content %}
+<h1>Findings</h1>
+<p class="sub">Every advisory that applies (or may apply) to an installation's version. Resolved ones close by themselves when the version passes the fix.</p>
+<div class="toolbar">
+  <div class="tabs">
+    {% for s, label in [("open", "Open"), ("new", "New"), ("acknowledged", "Acknowledged"), ("not_affected", "Not affected"), ("resolved", "Resolved"), ("all", "All")] %}
+    <a href="?state={{ s }}{% if tag %}&tag={{ tag }}{% endif %}{% if installation_id %}&installation_id={{ installation_id }}{% endif %}" class="{{ 'active' if state == s else '' }}">{{ label }}</a>
+    {% endfor %}
+  </div>
+  <span class="spacer"></span>
+  <form method="get" action="/findings" class="toolbar">
+    <input type="hidden" name="state" value="{{ state }}">
+    <input type="search" name="tag" placeholder="filter by tag" value="{{ tag or '' }}">
+    <button>Filter</button>
+  </form>
+</div>
+{% if installation_id %}<p class="muted small">Only installation #{{ installation_id }} · <a href="/findings?state={{ state }}">show all</a></p>{% endif %}
+{% for f in items %}{{ finding_card(f, back=request.url.path ~ ("?" ~ request.url.query if request.url.query else "")) }}{% else %}
+<div class="panel empty">No findings here.</div>
+{% endfor %}
+{% endblock %}

@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% from "_macros.html" import csrf_field, finding_card with context %}
+{% from "_forms.html" import installation_form with context %}
+{% block title %}{{ i.label }}{% endblock %}
+{% block content %}
+<p class="small"><a href="/installations">← Installations</a></p>
+<h1>{{ i.label }} <span class="muted">{{ i.version or "no version" }}</span></h1>
+<p class="sub"><a href="/products/{{ i.product_id }}">{{ i.product }}</a>{% if i.version_updated_at %} · version set {{ i.version_updated_at | ago }}{% if i.version_updated_by %} by {{ i.version_updated_by }}{% endif %}{% endif %}{% if not i.enabled %} · disabled{% endif %}</p>
+
+<h2>Impact</h2>
+<div class="panel">
+  <p class="small muted">A vulnerability here puts these at risk:</p>
+  {% for p in impact.paths %}
+  <div>{% for r in p.path %}<a href="/installations/{{ r.id }}">{{ r.label }}</a> {{ r.version or "" }}{% if not loop.last %} ← {% endif %}{% endfor %}
+    {% for t in p.tags %}<span class="tag">{{ t }}</span>{% endfor %}</div>
+  {% endfor %}
+</div>
+
+<h2>Findings</h2>
+{% for f in findings %}{{ finding_card(f, back="/installations/" ~ i.id) }}{% else %}
+<div class="panel empty">{% if i.version %}No findings.{% else %}Set a version to check this installation.{% endif %}</div>
+{% endfor %}
+
+<h2>Edit</h2>
+<div class="panel">{{ installation_form(i, "/installations/" ~ i.id, "Save", i.uses | map(attribute="id") | map("string") | list, i.id) }}</div>
+
+<h2>Delete</h2>
+<form method="post" action="/installations/{{ i.id }}/delete" data-confirm="Delete {{ i.label }} and its findings?">{{ csrf_field() }}<button class="danger">Delete installation</button></form>
+{% endblock %}

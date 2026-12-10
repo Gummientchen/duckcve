@@ -28,10 +28,11 @@ class Assessed:
     urgent: bool
     public: bool
 
-    def rank(self) -> tuple[bool, bool, bool, float, float]:
+    def rank(self) -> tuple[bool, bool, bool, bool, float, float]:
         advisory = self.out.advisory
         return (
             not advisory.kev,
+            not self.urgent,
             not self.public,
             self.out.affected != "yes",
             -(advisory.score or 0.0),

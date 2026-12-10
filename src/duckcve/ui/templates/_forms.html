@@ -1,0 +1,92 @@
+{% from "_macros.html" import csrf_field with context %}
+
+{% macro product_form(v, action, submit, kinds, csrf) %}
+<form method="post" action="{{ action }}">
+  {{ csrf_field() }}
+  <div class="form-grid">
+    <div>
+      <label for="name">Name</label>
+      <input type="text" id="name" name="name" required maxlength="200" value="{{ v.name or '' }}">
+      <label for="vendor">Vendor <span class="hint">optional</span></label>
+      <input type="text" id="vendor" name="vendor" value="{{ v.vendor or '' }}">
+      <label for="kind">Kind</label>
+      <select id="kind" name="kind">{% for k in kinds %}<option value="{{ k.value }}" {{ 'selected' if (v.kind or 'app') == k.value else '' }}>{{ k.value }}</option>{% endfor %}</select>
+      <label for="homepage">Homepage <span class="hint">optional</span></label>
+      <input type="url" id="homepage" name="homepage" value="{{ v.homepage or '' }}">
+    </div>
+    <div>
+      <p class="small muted">Where advisories come from. At least one; more sources find more.</p>
+      <label for="github_repo">GitHub repository <span class="hint">owner/repo, for its security advisories</span></label>
+      <input type="text" id="github_repo" name="github_repo" placeholder="goauthentik/authentik" value="{{ v.github_repo or '' }}">
+      <label for="osv_package">OSV package <span class="hint">Ecosystem/name</span></label>
+      <input type="text" id="osv_package" name="osv_package" placeholder="PyPI/django" value="{{ v.osv_package or '' }}">
+      <label for="nvd_cpe">NVD CPE <span class="hint">cpe:2.3:a:vendor:product</span></label>
+      <input type="text" id="nvd_cpe" name="nvd_cpe" placeholder="cpe:2.3:a:postgresql:postgresql" value="{{ v.nvd_cpe or '' }}">
+      <label for="keywords">NVD keywords <span class="hint">one per line; noisy, last resort</span></label>
+      <textarea id="keywords" name="keywords">{{ (v.keywords | join("\n")) if v.keywords is not string else v.keywords }}</textarea>
+    </div>
+  </div>
+  <label for="notes">Notes</label>
+  <textarea id="notes" name="notes">{{ v.notes or '' }}</textarea>
+  <div class="form-actions"><button class="primary">{{ submit }}</button></div>
+</form>
+{% endmacro %}
+
+{% macro installation_form(v, action, submit, uses_selected, exclude_id=none) %}
+<form method="post" action="{{ action }}">
+  {{ csrf_field() }}
+  <div class="form-grid">
+    <div>
+      <label for="label">Label <span class="hint">unique name, e.g. "paperless" or "django (paperless)"</span></label>
+      <input type="text" id="label" name="label" required maxlength="200" value="{{ v.label or '' }}">
+      <label for="product_id">Product</label>
+      <select id="product_id" name="product_id" required>
+        <option value="">choose…</option>
+        {% for p in all_products %}<option value="{{ p.id }}" {{ 'selected' if (v.product_id | string) == (p.id | string) else '' }}>{{ p.name }}</option>{% endfor %}
+      </select>
+      <label for="version">Running version <span class="hint">empty: not checked</span></label>
+      <input type="text" id="version" name="version" maxlength="100" value="{{ v.version or '' }}">
+      <label for="tags">Tags <span class="hint">space or comma separated, e.g. exposure:public host:docker</span></label>
+      <input type="text" id="tags" name="tags" value="{{ (v.tags | join(' ')) if v.tags is not string else v.tags }}">
+      <label class="check"><input type="checkbox" name="enabled" {{ 'checked' if v.enabled is not defined or v.enabled in (true, 'on') else '' }}> Enabled (disabled installations get no findings)</label>
+    </div>
+    <div>
+      <label for="uses">Uses <span class="hint">what this installation depends on; Ctrl/Cmd-click for several</span></label>
+      <select id="uses" name="uses" multiple>
+        {% for i in all_installations if i.id != exclude_id %}<option value="{{ i.id }}" {{ 'selected' if (i.id | string) in uses_selected else '' }}>{{ i.label }}{% if i.version %} {{ i.version }}{% endif %}</option>{% endfor %}
+      </select>
+      <p class="small muted">A finding in something used shows up with the whole chain, e.g. <em>paperless 3.5.1 ← django 5.2.4</em>.</p>
+      <label for="notes">Notes</label>
+      <textarea id="notes" name="notes">{{ v.notes or '' }}</textarea>
+    </div>
+  </div>
+  <div class="form-actions"><button class="primary">{{ submit }}</button></div>
+</form>
+{% endmacro %}
+
+{% macro target_form(v, action, submit, severities, new) %}
+<form method="post" action="{{ action }}" autocomplete="off">
+  {{ csrf_field() }}
+  <div class="form-grid">
+    <div>
+      <label for="name">Name</label>
+      <input type="text" id="name" name="name" required maxlength="100" value="{{ v.name or '' }}">
+      <label for="apprise_url">Apprise URL {% if not new %}<span class="hint">empty: keep the stored one ({{ v.url }})</span>{% endif %}</label>
+      <input type="text" id="apprise_url" name="apprise_url" {{ 'required' if new else '' }} placeholder="discord://webhook_id/webhook_token" spellcheck="false">
+      <p class="small muted">Any <a href="https://github.com/caronc/apprise/wiki" rel="noopener noreferrer" target="_blank">Apprise URL</a>: Discord, email (mailtos://), ntfy, Matrix, Telegram, Slack, … It contains secrets and is never shown again in full.</p>
+      <label class="check"><input type="checkbox" name="enabled" {{ 'checked' if v.enabled is not defined or v.enabled in (true, 'on') else '' }}> Enabled</label>
+    </div>
+    <div>
+      <label class="check"><input type="checkbox" name="immediate" {{ 'checked' if v.immediate is not defined or v.immediate in (true, 'on') else '' }}> Immediate alerts (critical, known exploited)</label>
+      <label class="check"><input type="checkbox" name="digest" {{ 'checked' if v.digest is not defined or v.digest in (true, 'on') else '' }}> Daily digest (the other important findings)</label>
+      <label for="min_severity">Minimum severity <span class="hint">known exploited is always sent</span></label>
+      <select id="min_severity" name="min_severity">{% for s in severities %}<option value="{{ s.value }}" {{ 'selected' if (v.min_severity or 'high') == s.value else '' }}>{{ s.value }}</option>{% endfor %}</select>
+      <label class="check"><input type="checkbox" name="kev_only" {{ 'checked' if v.kev_only in (true, 'on') else '' }}> Only known exploited</label>
+      <label class="check"><input type="checkbox" name="only_affected" {{ 'checked' if v.only_affected in (true, 'on') else '' }}> Skip findings whose version check is unclear</label>
+      <label for="tags">Only these tags <span class="hint">empty: all</span></label>
+      <input type="text" id="tags" name="tags" placeholder="exposure:public" value="{{ (v.tags | join(' ')) if v.tags is not string else v.tags }}">
+    </div>
+  </div>
+  <div class="form-actions"><button class="primary">{{ submit }}</button></div>
+</form>
+{% endmacro %}

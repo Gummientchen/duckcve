@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% from "_macros.html" import csrf_field with context %}
+{% from "_forms.html" import installation_form with context %}
+{% block title %}Installations{% endblock %}
+{% block content %}
+<h1>Installations</h1>
+<p class="sub">Where a product runs and at which version. Update the version here (or through the API) after every upgrade; findings resolve by themselves.</p>
+{% if tag %}<p class="small">Tag <span class="tag">{{ tag }}</span> · <a href="/installations">show all</a></p>{% endif %}
+{% if installs %}
+<div class="table-wrap"><table>
+  <tr><th>Installation</th><th>Version</th><th>Uses / used by</th><th>Tags</th><th>Open</th></tr>
+  {% for i in installs %}
+  <tr>
+    <td><a href="/installations/{{ i.id }}">{{ i.label }}</a><br><span class="muted small">{{ i.product }}{% if not i.enabled %} · disabled{% endif %}</span></td>
+    <td>
+      <form method="post" action="/installations/{{ i.id }}/version" class="version-form">
+        {{ csrf_field() }}
+        <input type="text" name="version" value="{{ i.version or '' }}" aria-label="version of {{ i.label }}">
+        <button class="small">Set</button>
+      </form>
+      <span class="muted small">{{ i.version_updated_at | ago }}</span>
+    </td>
+    <td class="small">
+      {% if i.uses %}uses {% for u in i.uses %}<a href="/installations/{{ u.id }}">{{ u.label }}</a>{% if not loop.last %}, {% endif %}{% endfor %}<br>{% endif %}
+      {% if i.used_by %}used by {% for u in i.used_by %}<a href="/installations/{{ u.id }}">{{ u.label }}</a>{% if not loop.last %}, {% endif %}{% endfor %}{% endif %}
+    </td>
+    <td>{% for t in i.tags %}<a class="tag" href="/installations?tag={{ t }}">{{ t }}</a>{% endfor %}</td>
+    <td>{% if open_counts[i.id] %}<a href="/findings?installation_id={{ i.id }}">{{ open_counts[i.id] }}</a>{% else %}<span class="muted">0</span>{% endif %}</td>
+  </tr>
+  {% endfor %}
+</table></div>
+{% else %}
+<div class="panel empty">{% if all_products %}No installations yet.{% else %}Add a <a href="/products">product</a> first.{% endif %}</div>
+{% endif %}
+
+{% if all_products %}
+<h2>Add an installation</h2>
+<div class="panel">{{ installation_form(form or {}, "/installations", "Add installation", form_uses or []) }}</div>
+{% endif %}
+{% endblock %}

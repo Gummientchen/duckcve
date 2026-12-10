@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% from "_macros.html" import csrf_field with context %}
+{% block title %}Fetch runs{% endblock %}
+{% block content %}
+<div class="toolbar">
+  <div><h1>Fetch runs</h1><p class="sub">Each run fetches advisories for every product, then KEV and EPSS, then sends alerts.</p></div>
+  <span class="spacer"></span>
+  <form method="post" action="/runs">{{ csrf_field() }}<button class="primary">Fetch now</button></form>
+</div>
+{% if runs %}
+<div class="table-wrap"><table>
+  <tr><th>Run</th><th>Status</th><th>Started</th><th>Duration</th><th>Trigger</th><th>Steps</th></tr>
+  {% for r in runs %}
+  <tr>
+    <td><a href="/runs/{{ r.id }}">#{{ r.id }}</a></td>
+    <td><span class="badge {{ r.status }}">{{ r.status }}</span></td>
+    <td>{{ r.started_at | when }}</td>
+    <td>{% if r.finished_at %}{{ ((r.finished_at - r.started_at).total_seconds()) | round(1) }} s{% else %}…{% endif %}</td>
+    <td class="small">{{ r.trigger }}</td>
+    <td class="small">{{ r.results | selectattr("ok") | list | length }} ok{% set failed = r.results | rejectattr("ok") | list | length %}{% if failed %}, <span class="badge failed">{{ failed }} failed</span>{% endif %}</td>
+  </tr>
+  {% endfor %}
+</table></div>
+{% else %}
+<div class="panel empty">No runs yet.</div>
+{% endif %}
+{% endblock %}

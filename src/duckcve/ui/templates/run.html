@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}Run #{{ run.id }}{% endblock %}
+{% block content %}
+<p class="small"><a href="/runs">← Runs</a></p>
+<h1>Run #{{ run.id }} <span class="badge {{ run.status }}">{{ run.status }}</span></h1>
+<p class="sub">Started {{ run.started_at | when }} by {{ run.trigger }}{% if run.finished_at %}, took {{ ((run.finished_at - run.started_at).total_seconds()) | round(1) }} s{% else %}; still running, <a href="/runs/{{ run.id }}">reload</a> to update{% endif %}.</p>
+<div class="table-wrap"><table>
+  <tr><th>Step</th><th>Result</th><th>Count</th><th>Error</th></tr>
+  {% for s in run.results %}
+  <tr>
+    <td>{{ s.step }}</td>
+    <td><span class="badge {{ 'ok' if s.ok else 'failed' }}">{{ 'ok' if s.ok else 'failed' }}</span></td>
+    <td>{{ s.get("count", "") }}</td>
+    <td class="small">{{ s.error or "" }}</td>
+  </tr>
+  {% else %}
+  <tr><td colspan="4" class="muted">No steps finished yet.</td></tr>
+  {% endfor %}
+</table></div>
+{% endblock %}

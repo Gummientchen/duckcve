@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% from "_forms.html" import target_form with context %}
+{% block title %}{{ t.name }}{% endblock %}
+{% block content %}
+<p class="small"><a href="/notifications">← Notifications</a></p>
+<h1>{{ t.name }}</h1>
+<p class="sub mono">{{ t.url }}</p>
+<div class="panel">{{ target_form(t, "/notifications/" ~ t.id, "Save", severities, false) }}</div>
+{% endblock %}

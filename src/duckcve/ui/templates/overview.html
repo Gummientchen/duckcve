@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% from "_macros.html" import finding_card, csrf_field with context %}
+{% block title %}Overview{% endblock %}
+{% block content %}
+<div class="toolbar">
+  <div>
+    <h1>What needs attention</h1>
+    <p class="sub">Open findings that are {{ settings.min_severity }} or worse, known exploited, or have an EPSS of {{ (settings.epss_threshold * 100) | round | int }}% or more. Most urgent first.</p>
+  </div>
+  <span class="spacer"></span>
+  <form method="post" action="/runs">{{ csrf_field() }}<button class="primary">Fetch now</button></form>
+</div>
+
+<div class="grid">
+  <div class="panel stat"><div class="n">{{ counts.important }}</div><div class="l">important open findings</div></div>
+  <div class="panel stat"><div class="n">{{ counts.urgent }}</div><div class="l">urgent (critical or known exploited)</div></div>
+  <div class="panel stat"><div class="n">{{ counts.open }}</div><div class="l">open findings in total · <a href="/findings">all findings</a></div></div>
+  <div class="panel stat">
+    {% if last_run %}
+    <div class="n"><span class="badge {{ last_run.status }}">{{ last_run.status }}</span></div>
+    <div class="l"><a href="/runs/{{ last_run.id }}">last fetch {{ last_run.started_at | ago }}</a>{% if next_fetch %} · next {{ next_fetch | ago }}{% endif %}</div>
+    {% else %}
+    <div class="n">–</div><div class="l">no fetch yet{% if next_fetch %} · next {{ next_fetch | ago }}{% endif %}</div>
+    {% endif %}
+  </div>
+</div>
+
+{% if counts.products == 0 %}
+<div class="panel empty">
+  <h2>Nothing watched yet</h2>
+  <p>Add a <a href="/products">product</a> (what to watch and where its advisories come from), then an <a href="/installations">installation</a> (where it runs and at which version).<br>
+  Or use the <a href="/api/docs">API</a> with a token from <a href="/settings">Settings</a>.</p>
+</div>
+{% elif counts.installations == 0 %}
+<div class="panel empty"><p>No installations yet. Findings need an <a href="/installations">installation with a version</a>.</p></div>
+{% elif not items %}
+<div class="panel empty"><h2>All clear</h2><p>No important open findings.{% if not last_run %} Run the first fetch to check.{% endif %}</p></div>
+{% else %}
+<h2>Findings</h2>
+{% for a in items %}{{ finding_card(a.out, urgent=a.urgent, public=a.public, back="/") }}{% endfor %}
+{% endif %}
+{% endblock %}

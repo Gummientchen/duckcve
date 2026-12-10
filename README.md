@@ -7,13 +7,13 @@ You list the products you use and the versions you run; duckCVE checks public ad
 actually affect you, and sends notifications through [Apprise](https://github.com/caronc/apprise)
 (Discord, email and many more).
 
-> **Status:** early development. Everything works through the API: products, installations,
-> advisory fetching, findings, notifications and the schedule. The web UI is not built yet.
+> **Status:** early development, not released yet. The web UI and the API cover everything:
+> products, installations, advisory fetching, findings, notifications and the schedule.
 > See [DESIGN.md](DESIGN.md).
 
-## Planned features
+## Features
 
-- Web UI and REST API for products, installations, notification targets and schedules
+- Web UI and REST API for products, installations, findings, notification targets and the schedule
 - "Where is it used" links: a CVE in a library shows which of your apps it puts at risk
 - Tags for grouping and ranking (e.g. `exposure:public`)
 - Immediate alerts for critical and known-exploited vulnerabilities, a daily digest for the rest
@@ -30,8 +30,8 @@ uv sync
 DUCKCVE_AUTH_MODE=none DUCKCVE_DATABASE_URL=sqlite:///data/dev.db uv run duckcve serve --host 127.0.0.1
 ```
 
-Then open http://127.0.0.1:8000/api/docs. `DUCKCVE_AUTH_MODE=none` turns off all authentication;
-use it only on your own machine.
+Then open http://127.0.0.1:8000 for the web UI, or http://127.0.0.1:8000/api/docs for the API.
+`DUCKCVE_AUTH_MODE=none` turns off all authentication; use it only on your own machine.
 
 Checks: `uv run ruff format --check . && uv run ruff check . && uv run mypy && uv run pytest`
 

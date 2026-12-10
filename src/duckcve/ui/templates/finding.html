@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% from "_macros.html" import severity, chain, tags, state_buttons with context %}
+{% block title %}{{ f.advisory.key }}{% endblock %}
+{% block content %}
+<p class="small"><a href="/findings">← Findings</a></p>
+<h1>{{ f.advisory.key }}</h1>
+<p class="sub">{{ f.advisory.title or "" }}</p>
+<div class="toolbar">
+  {% if f.advisory.kev %}<span class="badge kev">known exploited{% if f.advisory.known_ransomware %} · ransomware{% endif %}</span>{% endif %}
+  {{ severity(f.advisory) }}
+  {% if f.affected == "unclear" %}<span class="badge unclear">version unclear</span>{% endif %}
+  <span class="badge low">{{ f.state | replace("_", " ") }}</span>
+  <span class="spacer"></span>
+  {{ state_buttons(f, "/findings/" ~ f.id) }}
+</div>
+
+<div class="panel">
+  <dl class="kv">
+    <dt>Affects</dt><dd><a href="/installations/{{ f.installation.id }}">{{ f.installation.label }}</a> {{ f.evaluated_version or "" }} ({{ f.installation.product }})</dd>
+    <dt>Impact</dt><dd>{{ chain(f.impact) }}</dd>
+    {% set all_tags = f.impact | map(attribute="tags") | sum(start=[]) | unique | list %}
+    {% if all_tags %}<dt>Tags</dt><dd>{{ tags(all_tags) }}</dd>{% endif %}
+    <dt>Fix</dt><dd>{% if f.fix_version %}update to <strong>{{ f.fix_version }}</strong>{% elif f.fixed_versions %}fixed in {{ f.fixed_versions | join(", ") }} (none above the running version){% else %}no fixed version known yet{% endif %}</dd>
+    <dt>Version check</dt><dd>{{ f.affected }}{% if f.affected == "unclear" %}: the advisory's version data could not be matched reliably; please check manually{% endif %}</dd>
+    <dt>EPSS</dt><dd>{{ f.advisory.epss | pct }}{% if f.advisory.epss_percentile is not none %} (percentile {{ f.advisory.epss_percentile | pct }}){% endif %}</dd>
+    <dt>Published</dt><dd>{{ advisory.published | when }}</dd>
+    <dt>First seen</dt><dd>{{ f.first_seen | when }}{% if f.baseline %} · baseline (was already known when watching started; not notified){% endif %}</dd>
+    <dt>State changed</dt><dd>{{ f.state_changed_at | when }}{% if f.state_changed_by %} by {{ f.state_changed_by }}{% endif %}</dd>
+    {% if advisory.aliases %}<dt>Also known as</dt><dd>{{ advisory.aliases | join(", ") }}</dd>{% endif %}
+  </dl>
+</div>
+
+{% if advisory.summary %}
+<h2>Summary</h2>
+<div class="panel"><pre class="text">{{ advisory.summary }}</pre></div>
+{% endif %}
+
+<h2>Sources</h2>
+<div class="table-wrap"><table>
+  <tr><th>Source</th><th>ID</th><th>Severity</th><th>Affected versions</th></tr>
+  {% for r in advisory.records %}
+  <tr>
+    <td>{{ r.source }}</td>
+    <td>{% if r.url %}<a href="{{ r.url }}" rel="noopener noreferrer" target="_blank">{{ r.source_id }}</a>{% else %}{{ r.source_id }}{% endif %}</td>
+    <td>{{ r.severity }}{% if r.score is not none %} {{ "%.1f"|format(r.score) }}{% endif %}</td>
+    <td class="mono small">{{ r.affected | ranges }}{% if r.affected.get("fixed") %}<br><span class="muted">fixed: {{ r.affected.fixed | join(", ") }}</span>{% endif %}</td>
+  </tr>
+  {% endfor %}
+</table></div>
+
+{% if advisory.urls %}
+<h2>Links</h2>
+<ul>{% for u in advisory.urls %}<li><a href="{{ u }}" rel="noopener noreferrer" target="_blank">{{ u }}</a></li>{% endfor %}</ul>
+{% endif %}
+{% endblock %}
