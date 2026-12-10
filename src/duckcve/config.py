@@ -40,6 +40,15 @@ class Settings(BaseSettings):
     nvd_api_key: SecretStr | None = None
     """Optional. Raises NVD's limit from 5 to 50 requests per 30 seconds."""
 
+    @field_validator("github_token", "nvd_api_key", mode="before")
+    @classmethod
+    def _empty_means_unset(cls, value: object) -> object:
+        """``DUCKCVE_NVD_API_KEY=`` (an empty placeholder in an env file) means "no key"."""
+        if isinstance(value, str):
+            value = value.strip()
+            return value or None
+        return value
+
     keyword_lookback_days: int = Field(default=365, ge=1, le=3650)
     """How far back keyword searches (products without a CPE) look on NVD."""
 

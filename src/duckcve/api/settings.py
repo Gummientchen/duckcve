@@ -1,5 +1,7 @@
 """Runtime settings (schedule, thresholds), the overview, and sending the digest on demand."""
 
+import logging
+
 from fastapi import APIRouter, HTTPException, Request, status
 from pydantic import ValidationError
 
@@ -9,6 +11,7 @@ from duckcve.importance import important_findings
 from duckcve.runtime_settings import RuntimeSettings
 from duckcve.schemas import OverviewItem, SendResult, SettingsOut, SettingsUpdate
 
+log = logging.getLogger("duckcve.settings")
 router = APIRouter(tags=["settings"])
 
 
@@ -41,6 +44,7 @@ def update_settings(request: Request, body: SettingsUpdate, session: SessionDep)
     scheduler = getattr(request.app.state, "scheduler", None)
     if scheduler:
         scheduler.apply(updated)
+        log.info("schedule changed: %s", scheduler.describe())
     return _out(request, updated)
 
 

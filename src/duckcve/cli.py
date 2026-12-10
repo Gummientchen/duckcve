@@ -1,8 +1,10 @@
 """Command line: ``duckcve serve`` and API token management."""
 
 import argparse
+import logging
 import sys
 
+from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -102,6 +104,19 @@ def _token_revoke(args: argparse.Namespace) -> int:
     return 0
 
 
+def _config_errors(exc: ValidationError) -> str:
+    """``DUCKCVE_AUTH_MODE: required (proxy or none)`` instead of a pydantic traceback."""
+    lines = ["duckCVE configuration error:"]
+    for error in exc.errors():
+        name = "DUCKCVE_" + "_".join(str(p) for p in error["loc"]).upper()
+        message = error["msg"].removeprefix("Value error, ")
+        if error["type"] == "missing" and name == "DUCKCVE_AUTH_MODE":
+            message = "required: 'proxy' (behind a forward-auth proxy) or 'none' (testing only)"
+        lines.append(f"  {name}: {message}")
+    lines.append("See the README for every setting.")
+    return "\n".join(lines)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="duckcve")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -127,6 +142,13 @@ def main(argv: list[str] | None = None) -> int:
     revoke.set_defaults(func=_token_revoke)
 
     args = parser.parse_args(argv)
+    logging.basicConfig(level=logging.WARNING, format="%(levelname)s: %(name)s: %(message)s")
+    logging.getLogger("duckcve").setLevel(logging.INFO)
+    try:
+        get_settings()
+    except ValidationError as exc:
+        print(_config_errors(exc), file=sys.stderr)
+        return 2
     result: int = args.func(args)
     return result
 

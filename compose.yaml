@@ -3,6 +3,14 @@ services:
   duckcve:
     image: ghcr.io/gummientchen/duckcve:0.1.0
     restart: unless-stopped
+    # Hardening: duckCVE only writes to /data (the volume) and /tmp.
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
     ports:
       # Only the reverse proxy should reach this port.
       - "127.0.0.1:8000:8000"

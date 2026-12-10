@@ -29,7 +29,7 @@ class Scheduler:
         with self.factory() as session:
             self.apply(runtime_settings.load(session))
         self._scheduler.start()
-        log.info("scheduler started: %s", self.next_runs())
+        log.info("scheduler started: %s", self.describe())
 
     def shutdown(self) -> None:
         with contextlib.suppress(Exception):
@@ -48,6 +48,12 @@ class Scheduler:
             CronTrigger.from_crontab(rs.digest_cron, timezone=zone),
             id="digest",
             replace_existing=True,
+        )
+
+    def describe(self) -> str:
+        return ", ".join(
+            f"next {job} {when:%Y-%m-%d %H:%M %Z}" if when else f"{job} paused"
+            for job, when in self.next_runs().items()
         )
 
     def next_runs(self) -> dict[str, datetime | None]:
