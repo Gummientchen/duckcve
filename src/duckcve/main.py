@@ -30,7 +30,16 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None) -
         elif not settings.trusted_proxies:
             log.warning("DUCKCVE_TRUSTED_PROXIES is empty: every web UI request will be rejected.")
         upgrade(engine)
+        scheduler = None
+        if settings.scheduler_enabled:
+            from duckcve.scheduler import Scheduler
+
+            scheduler = Scheduler(app.state.sessionmaker, settings)
+            scheduler.start()
+        app.state.scheduler = scheduler
         yield
+        if scheduler:
+            scheduler.shutdown()
         engine.dispose()
 
     app = FastAPI(

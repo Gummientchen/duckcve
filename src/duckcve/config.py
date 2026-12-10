@@ -45,6 +45,13 @@ class Settings(BaseSettings):
 
     http_timeout: float = Field(default=30.0, gt=0)
 
+    base_url: str | None = None
+    """Optional public URL of this instance (``https://duckcve.example.org``), used for links in
+    notifications."""
+
+    scheduler_enabled: bool = True
+    """Run fetches and digests on their cron schedule. Off for one-off CLI use and tests."""
+
     @field_validator("trusted_proxies", mode="before")
     @classmethod
     def _split_cidrs(cls, value: object) -> object:

@@ -10,6 +10,7 @@ import httpx2
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session, sessionmaker
 
+from duckcve import notify, runtime_settings
 from duckcve.config import Settings
 from duckcve.findings import evaluate_installation
 from duckcve.ingest import remove_stale, store
@@ -107,6 +108,11 @@ def _execute(
     results.append(_step("kev", lambda: _refresh_kev(session, client)))
     results.append(_step("epss", lambda: _refresh_epss(session, client)))
     session.commit()
+    results.append(
+        _step(
+            "alerts", lambda: notify.send_alerts(session, settings, runtime_settings.load(session))
+        )
+    )
 
     run.results = results
     run.finished_at = datetime.now(UTC)

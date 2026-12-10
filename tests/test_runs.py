@@ -192,7 +192,7 @@ def test_run_only_selected_products(api: TestClient, apis: FakeApis) -> None:
     api.post("/api/v1/products", json={"name": "Other", "github_repo": "acme/other"})
     result = run(api, product_ids=[product_id])
     steps = [r["step"] for r in result["results"]]
-    assert steps == ["Widget: github (acme/widget)", "kev", "epss"]
+    assert steps == ["Widget: github (acme/widget)", "kev", "epss", "alerts"]
 
 
 def test_github_token_is_sent(make_client: Callable[..., TestClient], apis: FakeApis) -> None:

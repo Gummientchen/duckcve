@@ -6,7 +6,7 @@ from typing import Annotated, Self
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
 
-from duckcve.models import ProductKind
+from duckcve.models import ProductKind, Severity
 
 _GITHUB_REPO = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})/[A-Za-z0-9._-]{1,100}$")
 _CPE_PREFIX = re.compile(r"^cpe:2\.3:[aho]:[^:]+:[^:]+(?::.*)?$")
@@ -267,3 +267,81 @@ class RunCreate(_Strict):
     product_ids: list[int] | None = Field(
         default=None, description="only fetch these products; all when omitted"
     )
+
+
+# --- notifications, settings, overview --------------------------------------------------------
+
+
+class _TargetFields(_Strict):
+    enabled: bool | None = None
+    min_severity: Severity | None = None
+    only_affected: bool | None = None
+    kev_only: bool | None = None
+    tags: list[TagName] | None = None
+    immediate: bool | None = Field(default=None, description="receive immediate alerts")
+    digest: bool | None = Field(default=None, description="receive the daily digest")
+
+
+class TargetCreate(_TargetFields):
+    name: Annotated[str, Field(min_length=1, max_length=100)]
+    apprise_url: Annotated[
+        str,
+        Field(
+            min_length=4,
+            description="Apprise URL, e.g. discord://webhook_id/webhook_token or mailtos://...",
+        ),
+    ]
+
+
+class TargetUpdate(_TargetFields):
+    name: Annotated[str, Field(min_length=1, max_length=100)] | None = None
+    apprise_url: Annotated[str, Field(min_length=4)] | None = None
+
+
+class TargetOut(BaseModel):
+    id: int
+    name: str
+    url: str = Field(description="the Apprise URL with secrets hidden")
+    enabled: bool
+    min_severity: Severity
+    only_affected: bool
+    kev_only: bool
+    tags: list[str]
+    immediate: bool
+    digest: bool
+    last_sent_at: datetime | None
+    last_error: str | None
+
+
+class TestResult(BaseModel):
+    ok: bool
+    error: str | None
+
+
+class SettingsOut(BaseModel):
+    fetch_cron: str
+    digest_cron: str
+    timezone: str
+    min_severity: Severity
+    epss_threshold: float
+    public_tag: str
+    next_fetch: datetime | None = Field(description="null when the scheduler is off")
+    next_digest: datetime | None
+
+
+class SettingsUpdate(_Strict):
+    fetch_cron: str | None = None
+    digest_cron: str | None = None
+    timezone: str | None = None
+    min_severity: Severity | None = None
+    epss_threshold: Annotated[float, Field(ge=0, le=1)] | None = None
+    public_tag: TagName | None = None
+
+
+class OverviewItem(FindingOut):
+    urgent: bool = Field(description="critical or known exploited: alerted immediately")
+    public: bool = Field(description="an installation on the impact chain carries the public tag")
+
+
+class SendResult(BaseModel):
+    delivered: int

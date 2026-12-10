@@ -20,6 +20,7 @@ def make_settings(tmp_path: Path, **overrides: Any) -> Settings:
         "database_url": f"sqlite:///{tmp_path / 'test.db'}",
         "trusted_proxies": [ip_network("10.0.0.0/24")],
         "proxy_user_header": "X-authentik-username",
+        "scheduler_enabled": False,
     }
     values.update(overrides)
     return Settings(**values)

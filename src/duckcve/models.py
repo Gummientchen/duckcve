@@ -273,6 +273,9 @@ class Finding(Base):
     baseline: Mapped[bool] = mapped_column(default=False)
     """Found during the product's first fetch: already known, not to be notified."""
     notified_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    """When an immediate alert went out (critical or known exploited)."""
+    digested_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    """When the finding was included in a daily digest."""
     first_seen: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, onupdate=utcnow)
 
@@ -308,3 +311,42 @@ class Run(Base):
     finished_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
     results: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list)
     """One entry per step: ``{"step", "ok", "advisories", "error"}``."""
+
+
+# --- notifications and settings ---------------------------------------------------------------
+
+
+class NotificationTarget(Base):
+    """Where alerts go: one Apprise URL (Discord, email, ntfy, ...) with filter rules."""
+
+    __tablename__ = "notification_target"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(100), unique=True)
+    apprise_url: Mapped[str] = mapped_column(Text)
+    """Secret: contains tokens or passwords. Never returned in full."""
+    enabled: Mapped[bool] = mapped_column(default=True)
+    min_severity: Mapped[Severity] = mapped_column(String(20), default=Severity.HIGH)
+    """Lowest severity to send. Known-exploited findings are always sent."""
+    only_affected: Mapped[bool] = mapped_column(default=False)
+    """Skip ``unclear`` findings."""
+    kev_only: Mapped[bool] = mapped_column(default=False)
+    tags: Mapped[list[str]] = mapped_column(JSON, default=list)
+    """Only findings whose impact chain carries one of these tags. Empty: all."""
+    immediate: Mapped[bool] = mapped_column(default=True)
+    """Receive immediate alerts."""
+    digest: Mapped[bool] = mapped_column(default=True)
+    """Receive the daily digest."""
+    last_sent_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    last_error: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, onupdate=utcnow)
+
+
+class SettingEntry(Base):
+    """Settings editable at runtime (schedule, thresholds). See :mod:`duckcve.runtime_settings`."""
+
+    __tablename__ = "setting"
+
+    key: Mapped[str] = mapped_column(String(100), primary_key=True)
+    value: Mapped[str] = mapped_column(Text)

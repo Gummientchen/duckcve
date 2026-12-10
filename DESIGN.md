@@ -6,7 +6,7 @@ and tells you when one actually matters, and to what.
 It is meant as a light alternative to running OpenCVE yourself (Airflow, Postgres, Redis and tens of GB of
 local CVE data): one container, one SQLite file, and the public advisory APIs.
 
-Status: products, installations, tags, impact chains, API tokens, advisory fetching (GitHub, NVD, OSV, KEV, EPSS) and findings are built. Notifications, schedule and web UI are not.
+Status: everything below is built and usable through the API except the web UI.
 
 ## Goals
 

@@ -7,8 +7,8 @@ You list the products you use and the versions you run; duckCVE checks public ad
 actually affect you, and sends notifications through [Apprise](https://github.com/caronc/apprise)
 (Discord, email and many more).
 
-> **Status:** early development. The API works: products, installations, tags, advisory fetching
-> from all sources and findings. Notifications, the schedule and the web UI are not built yet.
+> **Status:** early development. Everything works through the API: products, installations,
+> advisory fetching, findings, notifications and the schedule. The web UI is not built yet.
 > See [DESIGN.md](DESIGN.md).
 
 ## Planned features
@@ -49,6 +49,11 @@ web UI and API tokens for `/api`:
 | `DUCKCVE_GITHUB_TOKEN` | Optional. Raises GitHub's limit from 60 to 5000 requests per hour; needs no scopes. |
 | `DUCKCVE_NVD_API_KEY` | Optional, [free](https://nvd.nist.gov/developers/request-an-api-key). Makes NVD fetches about 10× faster. |
 | `DUCKCVE_KEYWORD_LOOKBACK_DAYS` | How far back NVD keyword searches look. Default 365. |
+| `DUCKCVE_BASE_URL` | Optional public URL of this instance, for links in notifications. |
+| `DUCKCVE_SCHEDULER_ENABLED` | Run fetches and digests on schedule. Default `true`. |
+
+The schedule and the importance thresholds are changed at runtime through `PATCH /api/v1/settings`
+(defaults: fetch at 05:00, digest at 07:00, UTC).
 
 The proxy must overwrite any client-supplied copy of the user header. Route `/api` without forward
 auth; it only accepts API tokens.
@@ -72,7 +77,39 @@ docker compose exec duckcve duckcve token create my-script
 4. CISA's known-exploited list and FIRST's EPSS scores are added to every finding.
 
 The first run for a product, and the first version set on an installation, only record what is
-already known (`baseline: true`); later notifications will only cover what is new.
+already known (`baseline: true`); notifications only cover what is new.
+
+## Notifications
+
+A finding is **important** when it is high or critical, known exploited (CISA KEV), or has an
+EPSS score of 10 % or more. Important findings that are **critical or known exploited** are sent
+immediately after the run that found them; the others go into one daily digest.
+`GET /api/v1/overview` lists the important open findings, most urgent first.
+
+Add a target with any [Apprise URL](https://github.com/caronc/apprise/wiki) (Discord, email,
+ntfy, Matrix, Telegram, ...), then send a test message:
+
+```sh
+curl -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"name": "discord", "apprise_url": "discord://WEBHOOK_ID/WEBHOOK_TOKEN"}' \
+  http://127.0.0.1:8000/api/v1/notification-targets
+curl -X POST -H "Authorization: Bearer $TOKEN" http://127.0.0.1:8000/api/v1/notification-targets/1/test
+```
+
+Each target can filter by minimum severity, known-exploited only, affected only (no `unclear`),
+and tags (e.g. only `exposure:public`), and can opt out of alerts or the digest.
+Apprise URLs contain secrets: the API only shows them masked, and the database volume should be
+protected like any other secret store.
+
+Every message names the impact chain, the tags along it, severity, KEV, EPSS and the version to
+update to, for example:
+
+> **Critical: CVE-2026-1234 in paperless**
+> **paperless 3.5.1 ← django 5.2.4**
+> SQL injection in QuerySet.annotate
+> critical 9.8 · known exploited · EPSS 42%
+> Fix: update django 5.2.4 → 5.2.17
+> Tags: exposure:public
 
 ## Data sources and attribution
 

@@ -72,6 +72,7 @@ def evaluate_installation(
             _set_state(finding, FindingState.NEW, actor, now)
             finding.baseline = False
             finding.notified_at = None
+            finding.digested_at = None
 
     for advisory_id, finding in existing.items():
         if advisory_id not in by_advisory and finding.state in _OPEN:

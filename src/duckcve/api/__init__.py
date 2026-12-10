@@ -2,7 +2,16 @@
 
 from fastapi import APIRouter, Depends
 
-from duckcve.api import advisories, findings, installations, products, runs, tags
+from duckcve.api import (
+    advisories,
+    findings,
+    installations,
+    notifications,
+    products,
+    runs,
+    settings,
+    tags,
+)
 from duckcve.auth import require_token
 
 router = APIRouter(prefix="/api/v1", dependencies=[Depends(require_token)])
@@ -12,3 +21,5 @@ router.include_router(tags.router)
 router.include_router(advisories.router)
 router.include_router(findings.router)
 router.include_router(runs.router)
+router.include_router(notifications.router)
+router.include_router(settings.router)
