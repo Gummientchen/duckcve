@@ -6,6 +6,14 @@ before 1.0, a minor version may change the API or the database schema (migration
 Each release publishes the image `ghcr.io/gummientchen/duckcve:<version>` for amd64 and arm64.
 The section of a release below is also its release note on GitHub.
 
+## [Unreleased]
+
+### Fixed
+
+- GitHub advisories for Go projects that publish version 2 and later without the `/vN` module suffix
+  (Portainer, Moby, containerd) were read as "not affected" for every version from 2.0 on. The next run
+  corrects stored advisories and adds the missing findings. They count as new, so they can trigger alerts.
+
 ## [0.2.0] - 2026-12-11
 
 ### Added

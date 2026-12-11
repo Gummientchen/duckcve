@@ -415,6 +415,13 @@ def split_versions(text: str | None) -> list[str]:
     return versions
 
 
+def named_majors(vulnerable: str | None, patched: str | None) -> set[int]:
+    """The major versions that a vulnerable range's bounds and its patched versions mention."""
+    intervals = parse_range_texts(vulnerable or "") or []
+    versions = [bound for i in intervals for _, bound in i.constraints] + split_versions(patched)
+    return {major for v in versions if (major := _major(v)) is not None}
+
+
 def spec_from_ranges(
     ranges: Iterable[tuple[str | None, str | None]],
     extra: Sequence[tuple[tuple[Op, str], ...]] | None = None,

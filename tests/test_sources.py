@@ -251,6 +251,73 @@ def test_github_go_module_ranges_are_limited_to_their_major() -> None:
     assert evaluate(spec, "3.1.0") == Verdict.YES
 
 
+def _go_advisory(*entries: tuple[str, str, str | None]) -> dict[str, Any]:
+    item = ghsa("GHSA-aaaa-bbbb-cccc", "")
+    item["vulnerabilities"] = [
+        {
+            "package": {"ecosystem": "go", "name": name},
+            "vulnerable_version_range": vulnerable,
+            "patched_versions": patched,
+        }
+        for name, vulnerable, patched in entries
+    ]
+    return item
+
+
+PORTAINER = "github.com/portainer/portainer"
+
+
+@pytest.mark.parametrize(
+    ("entries", "version", "expected"),
+    [
+        # Portainer never adds the /vN suffix, so the range itself says which majors it means.
+        (
+            [(">= 2.20.0, < 2.45.5", "2.45.5"), (">= 3.0.0, < 3.2.0", "3.2.0")],
+            "2.39.5",
+            Verdict.YES,
+        ),
+        (
+            [(">= 2.20.0, < 2.45.5", "2.45.5"), (">= 3.0.0, < 3.2.0", "3.2.0")],
+            "2.45.5",
+            Verdict.NO,
+        ),
+        (
+            [(">= 2.20.0, < 2.45.5", "2.45.5"), (">= 3.0.0, < 3.2.0", "3.2.0")],
+            "3.1.0",
+            Verdict.YES,
+        ),
+        # Only an upper bound, which also covers the older majors.
+        ([("< 2.39.9", "2.39.9")], "2.39.5", Verdict.YES),
+        ([("< 2.39.9", "2.39.9")], "2.39.9", Verdict.NO),
+        ([("< 2.39.9", None)], "1.24.0", Verdict.YES),
+        # Only the patched version names the major.
+        ([(">= 1.22.0", "2.39.9")], "2.39.5", Verdict.YES),
+        ([("through current master", "2.39.9")], "2.39.5", Verdict.YES),
+        ([("through current master", "2.39.9")], "2.39.9", Verdict.NO),
+        # Nothing names a major above 1.
+        ([("<= 1.24.1", None)], "2.39.5", Verdict.NO),
+        ([(">= 1.20.0", None)], "2.39.5", Verdict.NO),
+        ([("<= 1.24.1", "2.0.0")], "2.39.5", Verdict.NO),
+    ],
+)
+def test_github_go_module_without_suffix_may_name_later_majors(
+    entries: list[tuple[str, str | None]], version: str, expected: Verdict
+) -> None:
+    item = _go_advisory(*((PORTAINER, *entry) for entry in entries))
+    assert evaluate(github.parse(item, "portainer/portainer").affected, version) == expected
+
+
+def test_github_go_module_suffix_still_limits_the_major() -> None:
+    """A range for ``/v3`` stays on 3.x, even where the unsuffixed entry names 2.x."""
+    path = "github.com/acme/widget"
+    item = _go_advisory((path, ">= 2.0.0, < 2.5.0", "2.5.0"), (f"{path}/v3", "< 3.2.0", "3.2.0"))
+    spec = github.parse(item, "acme/widget").affected
+    assert evaluate(spec, "2.4.0") == Verdict.YES
+    assert evaluate(spec, "2.6.0") == Verdict.NO
+    assert evaluate(spec, "3.1.0") == Verdict.YES
+    assert evaluate(spec, "1.9.0") == Verdict.NO
+
+
 def test_github_advisory_keeps_only_the_repositorys_own_packages() -> None:
     """runc's advisory also lists go-selinux, whose ``<= 1.12.0`` would match runc 1.3.4."""
     from duckcve.sources import github

@@ -3,8 +3,10 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import delete, select
 
 from duckcve import sources
+from duckcve.models import AdvisoryRecord, Finding
 from tests.fakes import FakeApis, ghsa
 
 
@@ -132,6 +134,28 @@ def test_sources_merge_into_one_advisory(api: TestClient, apis: FakeApis) -> Non
     detail = api.get("/api/v1/advisories/PYSEC-2026-1").json()
     assert sorted(r["source"] for r in detail["records"]) == ["github", "osv"]
     assert len(findings(api)) == 1
+
+
+def test_next_run_corrects_a_stored_range(api: TestClient, apis: FakeApis) -> None:
+    """Records hold the parsed range. A run rewrites it even if GitHub's advisory is unchanged."""
+    item = ghsa("GHSA-0001-0001-0001", ">= 2.20.0, < 2.45.5", "2.45.5")
+    item["vulnerabilities"][0]["package"] = {"ecosystem": "go", "name": "github.com/acme/widget"}
+    apis.github["acme/widget"] = [item]
+    setup_app(api, version="2.39.5")
+    run(api)
+    with api.app.state.sessionmaker() as session:  # type: ignore[attr-defined]
+        # As stored by duckCVE 0.2.0 and older.
+        record = session.scalars(select(AdvisoryRecord)).one()
+        record.affected = {
+            "intervals": [[[">=", "2.20.0"], ["<", "2.45.5"], ["major", "0-1"]]],
+            "fixed": ["2.45.5"],
+            "unparsed": [],
+        }
+        session.execute(delete(Finding))
+        session.commit()
+
+    run(api)
+    assert [(f["affected"], f["state"]) for f in findings(api)] == [("yes", "new")]
 
 
 def test_failed_source_gives_partial_run(api: TestClient, apis: FakeApis) -> None:
