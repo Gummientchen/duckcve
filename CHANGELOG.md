@@ -6,7 +6,7 @@ before 1.0, a minor version may change the API or the database schema (migration
 Each release publishes the image `ghcr.io/gummientchen/duckcve:<version>` for amd64 and arm64.
 The section of a release below is also its release note on GitHub.
 
-## [Unreleased]
+## [0.2.1] - 2026-12-12
 
 ### Fixed
 
@@ -89,6 +89,7 @@ First release.
 - Web UI behind a forward-auth reverse proxy; REST API with tokens; cron schedule and thresholds
   editable at runtime.
 
+[0.2.1]: https://github.com/Gummientchen/duckcve/releases/tag/v0.2.1
 [0.2.0]: https://github.com/Gummientchen/duckcve/releases/tag/v0.2.0
 [0.1.4]: https://github.com/Gummientchen/duckcve/releases/tag/v0.1.4
 [0.1.3]: https://github.com/Gummientchen/duckcve/releases/tag/v0.1.3

@@ -1,6 +1,6 @@
 [project]
 name = "duckcve"
-version = "0.2.0"
+version = "0.2.1"
 description = "Self-hosted CVE and security advisory watcher for the software you run"
 readme = "README.md"
 license = "MIT"
