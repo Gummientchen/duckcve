@@ -98,6 +98,11 @@ Create an API token for scripts:
 docker compose exec duckcve duckcve token create my-script
 ```
 
+### Windows PCs
+
+[clients/windows](clients/windows/README.md) has a script that reports the Windows build and app
+versions of a PC every day.
+
 ## How it works
 
 1. Add a **product** with at least one source: a GitHub repo, an NVD CPE name
@@ -118,6 +123,8 @@ already known (`baseline: true`); notifications only cover what is new.
 A finding is **important** when it is high or critical, known exploited (CISA KEV), or has an
 EPSS score of 10 % or more. Important findings that are **critical or known exploited** are sent
 immediately after the run that found them; the others go into one daily digest.
+CVEs older than two years that NVD lists without any version are not important unless known
+exploited: they stay `unclear` whatever you update to. They are still listed as findings.
 `GET /api/v1/overview` lists the important open findings, most urgent first.
 
 Add a target with any [Apprise URL](https://github.com/caronc/apprise/wiki) (Discord, email,

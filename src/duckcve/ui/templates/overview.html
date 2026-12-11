@@ -5,7 +5,7 @@
 <div class="toolbar">
   <div>
     <h1>What needs attention</h1>
-    <p class="sub">Open findings that are {{ settings.min_severity }} or worse, known exploited, or have an EPSS of {{ (settings.epss_threshold * 100) | round | int }}% or more. Most urgent first.</p>
+    <p class="sub">Open findings that are {{ settings.min_severity }} or worse, known exploited, or have an EPSS of {{ (settings.epss_threshold * 100) | round | int }}% or more. Most urgent first. CVEs older than two years that NVD lists without any version are only under <a href="/findings">all findings</a>, unless known exploited.</p>
   </div>
   <span class="spacer"></span>
   <form method="post" action="/runs">{{ csrf_field() }}<button class="primary">Fetch now</button></form>

@@ -105,6 +105,9 @@ A finding shows on the overview, and counts for alerts, when:
 2. affected is `yes` or `unclear`, and
 3. severity is high or critical, **or** it is on the KEV list, **or** its EPSS score is above the threshold.
 
+Exception: an `unclear` finding whose only source is an NVD entry without any version, for a CVE published
+more than two years ago, counts only when it is on the KEV list. No update could ever resolve it.
+
 Ranking within the overview: KEV first, then exposure (`exposure:public` on the installation or anything
 up its `used_by` chain), then CVSS, then EPSS. Thresholds and the exposure tag name are settings.
 

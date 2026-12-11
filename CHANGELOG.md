@@ -8,8 +8,20 @@ The section of a release below is also its release note on GitHub.
 
 ## [Unreleased]
 
+### Added
+
+- `clients/windows`: a PowerShell script that reports a PC's Windows build and app versions to duckCVE
+  every day.
+
+### Changed
+
+- CVEs older than two years that NVD lists without any version no longer show on the overview or in
+  notifications, unless they are known exploited. They are still listed as `unclear` findings.
+
 ### Fixed
 
+- Findings of disabled installations still counted as open and showed on the overview and in
+  notifications. They are kept, but only count again once the installation is enabled.
 - Some hand-typed version ranges in GitHub advisories (`2025.1.4<`, `1.2.x`, `2.0-2.5`) were read as
   one exact version, so every installation came out as "not affected". They now count as "everything
   before the fix", or as unclear when no fix is listed. `≤` and `≥` are understood.

@@ -1,4 +1,5 @@
 from collections.abc import Callable
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
@@ -314,3 +315,75 @@ def test_reopened_finding_is_sent_again(
     api.patch(f"/api/v1/installations/{django['id']}", json={"version": "5.2.4"})  # reopened
     api.post("/api/v1/digest")
     assert len(sent) == 2
+
+
+def test_old_cves_without_version_data_are_not_important(
+    api: TestClient, apis: FakeApis, sent: list[dict[str, str]]
+) -> None:
+    """NVD lists some old CVEs for "Chrome" with no version: unclear forever, whatever runs."""
+    cpe = "cpe:2.3:a:google:chrome"
+    product = {"name": "Chrome", "nvd_cpe": cpe}
+    product_id = api.post("/api/v1/products", json=product).json()["id"]
+    api.post(
+        "/api/v1/installations",
+        json={"product_id": product_id, "label": "chrome", "version": "159.0"},
+    )
+    target(api)
+    run(api)  # baseline
+
+    def cve(cve_id: str, age_days: int, version: str = "-", **match: str) -> dict[str, Any]:
+        criteria = f"{cpe}:{version}:*:*:*:*:*:*:*"
+        node = {"cpeMatch": [{"vulnerable": True, "criteria": criteria, **match}]}
+        return {
+            "id": cve_id,
+            "published": (datetime.now(UTC) - timedelta(days=age_days)).isoformat(),
+            "descriptions": [{"lang": "en", "value": "x"}],
+            "metrics": {
+                "cvssMetricV31": [
+                    {
+                        "type": "Primary",
+                        "cvssData": {"baseScore": 9.8, "baseSeverity": "CRITICAL"},
+                    }
+                ]
+            },
+            "configurations": [{"nodes": [node]}],
+        }
+
+    apis.nvd_cpe[cpe] = [
+        cve("CVE-2013-0001", 3000),
+        cve("CVE-2013-0002", 3000, version="*"),
+        cve("CVE-2013-0003", 3000),  # known exploited
+        cve("CVE-2013-0004", 3000, version="*", versionEndExcluding="200.0"),  # has a range
+        cve("CVE-2026-0005", 100),  # recent: NVD may still add the version
+    ]
+    apis.kev = [{"cveID": "CVE-2013-0003"}]
+    apis.epss = {"CVE-2013-0001": 0.9}
+    run(api)
+
+    expected = {"CVE-2013-0003", "CVE-2013-0004", "CVE-2026-0005"}
+    overview = api.get("/api/v1/overview").json()
+    assert {i["advisory"]["key"] for i in overview} == expected
+    assert len(sent) == len(expected)
+    api.post("/api/v1/digest")
+    assert len(sent) == len(expected)
+    assert len(api.get("/api/v1/findings").json()) == 5  # all still listed
+
+
+def test_findings_of_disabled_installations_do_not_count(
+    api: TestClient, apis: FakeApis, sent: list[dict[str, str]]
+) -> None:
+    stack(api)
+    baseline_then(apis, api, ghsa("GHSA-0009-0009-0009", "< 5.2.17", "5.2.17", severity="critical"))
+    django = api.get("/api/v1/installations?label=django").json()[0]["id"]
+    assert len(api.get("/api/v1/overview").json()) == 1
+
+    api.patch(f"/api/v1/installations/{django}", json={"enabled": False})
+    target(api)
+    run(api)
+    assert sent == []
+    assert api.get("/api/v1/overview").json() == []
+    assert api.get("/api/v1/findings").json() == []
+    assert len(api.get("/api/v1/findings?state=all").json()) == 1  # kept
+
+    api.patch(f"/api/v1/installations/{django}", json={"enabled": True})
+    assert len(api.get("/api/v1/overview").json()) == 1

@@ -7,6 +7,7 @@ from fastapi import APIRouter, HTTPException, status
 from sqlalchemy import select
 
 from duckcve.auth import SessionDep, TokenPrincipal
+from duckcve.importance import is_open
 from duckcve.models import Finding, FindingState, Installation, Tag
 from duckcve.schemas import FindingOut, FindingUpdate
 from duckcve.services import finding_out, kev_lookup
@@ -24,10 +25,10 @@ def list_findings(
     installation_id: int | None = None,
     tag: str | None = None,
 ) -> list[FindingOut]:
-    """``state=open`` (default) means new or acknowledged."""
+    """``state=open`` (default) means new or acknowledged, on an enabled installation."""
     query = select(Finding).order_by(Finding.first_seen.desc())
     if state == "open":
-        query = query.where(Finding.state.in_([FindingState.NEW, FindingState.ACKNOWLEDGED]))
+        query = query.where(is_open())
     elif state != "all":
         query = query.where(Finding.state == state)
     if affected is not None:

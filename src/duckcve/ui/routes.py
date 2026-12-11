@@ -21,7 +21,7 @@ from duckcve.api import products as products_api
 from duckcve.api import runs as runs_api
 from duckcve.api import settings as settings_api
 from duckcve.auth import Principal, SessionDep, hash_token, new_token, require_user
-from duckcve.importance import important_findings
+from duckcve.importance import important_findings, is_open
 from duckcve.models import (
     ApiToken,
     Finding,
@@ -77,11 +77,7 @@ def overview(request: Request, session: SessionDep) -> Response:
         "important": len(important),
         "urgent": sum(a.urgent for a in important),
         "kev": sum(a.out.advisory.kev for a in important),
-        "open": session.scalar(
-            select(func.count())
-            .select_from(Finding)
-            .where(Finding.state.in_(["new", "acknowledged"]))
-        ),
+        "open": session.scalar(select(func.count()).select_from(Finding).where(is_open())),
         "installations": session.scalar(select(func.count()).select_from(Installation)),
         "products": session.scalar(select(func.count()).select_from(Product)),
     }
@@ -288,11 +284,7 @@ def _installation_choices(session: SessionDep) -> dict[str, Any]:
 def _installations_page(request: Request, session: SessionDep, **extra: Any) -> Response:
     tag = request.query_params.get("tag") or None
     installs = installations_api.list_installations(session, tag=tag)
-    open_counts = Counter(
-        session.scalars(
-            select(Finding.installation_id).where(Finding.state.in_(["new", "acknowledged"]))
-        )
-    )
+    open_counts = Counter(session.scalars(select(Finding.installation_id).where(is_open())))
     return render(
         request,
         "installations.html",
