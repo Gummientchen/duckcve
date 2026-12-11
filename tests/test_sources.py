@@ -388,6 +388,25 @@ def test_github_upper_bounds_on_the_same_release_line() -> None:
     assert evaluate(spec, "2.45.5") == Verdict.NO
 
 
+@pytest.mark.parametrize(
+    ("version", "expected"),
+    [
+        ("4.2", Verdict.YES),  # typed as "< 4.2", but the fix is 4.3
+        ("4.3", Verdict.NO),
+        ("3.9.6", Verdict.YES),  # no fix listed for 3.9, so 3.9.6 may not have one
+        ("5.4", Verdict.NO),
+    ],
+)
+def test_github_upper_bounds_end_at_a_known_fix_only(version: str, expected: Verdict) -> None:
+    """GHSA-cmxp-jcw7-jjjv: ``< 2023.4.2`` with 2023.4.3 as its fix, next to a later line."""
+    item = _go_advisory(
+        ("acme/widget", "< 2023.5.4", "2023.5.4"),
+        ("acme/widget", "< 2023.4.2", "2023.4.3"),
+        ("acme/widget", "<= 2023.3.9.5", None),
+    )
+    assert evaluate(github.parse(item).affected, f"2023.{version}") == expected
+
+
 def test_github_upper_bounds_of_different_packages_stay_separate() -> None:
     item = _go_advisory(
         ("acme/widget", "< 2.0.0", "2.0.0"), ("acme/widget-cli", "< 1.2.0", "1.2.0")

@@ -466,12 +466,15 @@ def _read_together(
     """
     parsed = [parse_range_texts(vulnerable or "") for vulnerable, _ in ranges]
     uppers: dict[str, list[str]] = {}
+    line_fixes: dict[str, list[str]] = {}
     fixes: dict[str, list[str]] = {}
     for package, (_, patched), intervals in zip(packages, ranges, parsed, strict=True):
         if package:
             fixes.setdefault(package, []).extend(split_versions(patched))
             if bound := _bare_upper(intervals):
                 uppers.setdefault(package, []).append(bound)
+            if fix := _line_fix(intervals, patched):
+                line_fixes.setdefault(package, []).append(fix)
 
     result = []
     for package, (vulnerable, patched), intervals in zip(packages, ranges, parsed, strict=True):
@@ -480,11 +483,16 @@ def _read_together(
             if bound := _bare_upper(intervals):
                 starts = [
                     start
-                    for other in uppers[package]
+                    for other in line_fixes.get(package, [])
                     if (start := _next_branch(other)) and compare(start, bound) == -1
                 ]
+                fix = _line_fix(intervals, patched)
+                if fix and any(compare(other, bound) == 1 for other in uppers[package]):
+                    # The entry for the later line no longer covers the gap up to the fix.
+                    constraints = (("<", fix),)
                 if starts:
-                    vulnerable = _text((">=", sort_versions(starts)[-1]), *constraints)
+                    constraints = ((">=", sort_versions(starts)[-1]), *constraints)
+                vulnerable = _text(*constraints)
             elif constraints and _open_ended(intervals[0]) and not split_versions(patched):
                 highest = sort_versions(fixes[package])[-1:]
                 if highest and all(compare(highest[0], low) == 1 for _, low in constraints):
@@ -503,6 +511,25 @@ def _bare_upper(intervals: list[Interval] | None) -> str | None:
         return None
     op, bound = intervals[0].constraints[0]
     return bound if op in ("<", "<=") else None
+
+
+def _line_fix(intervals: list[Interval] | None, patched: str | None) -> str | None:
+    """Where a bare upper bound's own release line is fixed, if the entry says so.
+
+    The listed fix counts before the bound, as they don't always agree: ``< 2023.4.2`` with
+    2023.4.3 as its fix leaves 2023.4.2 affected. ``<= 2.0.5`` without a fix names none.
+    """
+    bound = _bare_upper(intervals)
+    if not intervals or not bound:
+        return None
+    same_line = [
+        fix
+        for fix in split_versions(patched)
+        if _next_branch(fix) == _next_branch(bound) and compare(fix, bound) == 1
+    ]
+    if same_line:
+        return sort_versions(same_line)[0]
+    return bound if intervals[0].constraints[0][0] == "<" else None
 
 
 def _next_branch(version: str) -> str | None:
