@@ -201,6 +201,26 @@ def test_findings_overview_and_state(ui: TestClient, monkeypatch: pytest.MonkeyP
     assert evil.headers["location"].startswith(f"/findings/{finding_id}?")
 
 
+def test_acknowledging_keeps_the_order_of_findings(ui: TestClient) -> None:
+    apis = FakeApis()
+    ui.app.state.http_client_factory = apis.client  # type: ignore[attr-defined]
+    product = add_product(ui)
+    add_installation(ui, product_id=product, label="django", version="5.2.4")
+    apis.github["django/django"] = [
+        ghsa(f"GHSA-000{i}-0001-0001", "< 5.2.8", "5.2.8", severity="critical") for i in range(5)
+    ]
+    post(ui, "/runs", {})
+    ui.app.state.last_run_thread.join(timeout=30)  # type: ignore[attr-defined]
+
+    def order(page: str) -> list[str]:
+        return re.findall(r'id="finding-(\d+)"', ui.get(page).text)
+
+    before = {page: order(page) for page in ("/", "/findings")}
+    assert len(before["/"]) == 5
+    post(ui, f"/findings/{before['/'][3]}/state", {"state": "acknowledged", "back": "/"})
+    assert {page: order(page) for page in before} == before
+
+
 def test_notification_target_secret_stays_hidden(
     ui: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:

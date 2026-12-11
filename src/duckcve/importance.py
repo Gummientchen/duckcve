@@ -90,7 +90,7 @@ def assess(finding: Finding, kev: dict[str, KevEntry], rs: RuntimeSettings) -> A
 
 
 def important_findings(session: Session, rs: RuntimeSettings) -> list[Assessed]:
-    findings = list(session.scalars(select(Finding).where(is_open())).unique())
+    findings = list(session.scalars(select(Finding).where(is_open()).order_by(Finding.id)).unique())
     kev = kev_lookup(session, [f.advisory for f in findings])
     assessed = [assess(f, kev, rs) for f in findings]
     return sorted((a for a in assessed if a.important), key=Assessed.rank)

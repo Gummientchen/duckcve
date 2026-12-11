@@ -14,18 +14,18 @@
 
 {% macro state_buttons(f, back) -%}
 {% if f.state != "acknowledged" and f.state in ("new",) %}
-<form class="inline" method="post" action="/findings/{{ f.id }}/state">{{ csrf_field() }}<input type="hidden" name="state" value="acknowledged"><input type="hidden" name="back" value="{{ back }}"><button class="small">Acknowledge</button></form>
+<form class="inline" method="post" action="/findings/{{ f.id }}/state" data-keep-scroll>{{ csrf_field() }}<input type="hidden" name="state" value="acknowledged"><input type="hidden" name="back" value="{{ back }}"><button class="small">Acknowledge</button></form>
 {% endif %}
 {% if f.state in ("new", "acknowledged") %}
-<form class="inline" method="post" action="/findings/{{ f.id }}/state" data-confirm="Mark as not affected? It reopens when the version changes.">{{ csrf_field() }}<input type="hidden" name="state" value="not_affected"><input type="hidden" name="back" value="{{ back }}"><button class="small">Not affected</button></form>
+<form class="inline" method="post" action="/findings/{{ f.id }}/state" data-keep-scroll data-confirm="Mark as not affected? It reopens when the version changes.">{{ csrf_field() }}<input type="hidden" name="state" value="not_affected"><input type="hidden" name="back" value="{{ back }}"><button class="small">Not affected</button></form>
 {% endif %}
 {% if f.state in ("acknowledged", "not_affected") %}
-<form class="inline" method="post" action="/findings/{{ f.id }}/state">{{ csrf_field() }}<input type="hidden" name="state" value="new"><input type="hidden" name="back" value="{{ back }}"><button class="small">Reopen</button></form>
+<form class="inline" method="post" action="/findings/{{ f.id }}/state" data-keep-scroll>{{ csrf_field() }}<input type="hidden" name="state" value="new"><input type="hidden" name="back" value="{{ back }}"><button class="small">Reopen</button></form>
 {% endif %}
 {%- endmacro %}
 
 {% macro finding_card(f, urgent=false, public=false, back="/") -%}
-<div class="finding sev-{{ f.advisory.severity }}">
+<div class="finding sev-{{ f.advisory.severity }}" id="finding-{{ f.id }}">
   <div class="head">
     {% if f.advisory.kev %}<span class="badge kev">known exploited{% if f.advisory.known_ransomware %} · ransomware{% endif %}</span>{% endif %}
     {{ severity(f.advisory) }}

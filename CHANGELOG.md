@@ -15,6 +15,8 @@ The section of a release below is also its release note on GitHub.
   corrects stored advisories and adds the missing findings. They count as new, so they can trigger alerts.
 - GitHub advisories with several entries for one package: an entry without a fix (`>= 2.39.0`) now ends at
   the package's highest fix, and `< 26.0.0` next to `< 25.0.5` no longer matches the fixed 25.0.9.
+- Acknowledging, reopening or dismissing a finding scrolled the page back to the top, and could move the
+  finding to another place on the overview. Both now stay where they were.
 
 ## [0.2.0] - 2026-12-11
 

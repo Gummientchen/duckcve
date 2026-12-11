@@ -26,7 +26,7 @@ def list_findings(
     tag: str | None = None,
 ) -> list[FindingOut]:
     """``state=open`` (default) means new or acknowledged, on an enabled installation."""
-    query = select(Finding).order_by(Finding.first_seen.desc())
+    query = select(Finding).order_by(Finding.first_seen.desc(), Finding.id.desc())
     if state == "open":
         query = query.where(is_open())
     elif state != "all":
