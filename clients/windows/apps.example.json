@@ -1,0 +1,53 @@
+{
+  "apps": [
+    {
+      "key": "windows",
+      "windows": true
+    },
+    {
+      "key": "edge",
+      "registry": "^Microsoft Edge$",
+      "product": {
+        "name": "Microsoft Edge",
+        "nvd_cpe": "cpe:2.3:a:microsoft:edge_chromium"
+      }
+    },
+    {
+      "key": "7-zip",
+      "registry": "^7-Zip (?<version>\\d[\\d.]+)",
+      "product": {
+        "name": "7-Zip",
+        "nvd_cpe": "cpe:2.3:a:7-zip:7-zip"
+      }
+    },
+    {
+      "key": "wsl",
+      "appx": "MicrosoftCorporationII.WindowsSubsystemForLinux",
+      "product": {
+        "name": "Windows Subsystem for Linux",
+        "nvd_cpe": "cpe:2.3:a:microsoft:windows_subsystem_for_linux"
+      }
+    },
+    {
+      "key": "dotnet",
+      "folders": [
+        "%ProgramFiles%\\dotnet\\shared\\Microsoft.NETCore.App",
+        "%ProgramFiles(x86)%\\dotnet\\shared\\Microsoft.NETCore.App"
+      ],
+      "lines": 1,
+      "product": {
+        "name": ".NET",
+        "nvd_cpe": "cpe:2.3:a:microsoft:.net"
+      }
+    },
+    {
+      "key": "python",
+      "registry": "^Python (?<version>\\d+\\.\\d+\\.\\d+)",
+      "lines": 2,
+      "product": {
+        "name": "Python",
+        "nvd_cpe": "cpe:2.3:a:python:python"
+      }
+    }
+  ]
+}

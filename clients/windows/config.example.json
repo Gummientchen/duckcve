@@ -1,0 +1,5 @@
+{
+  "url": "https://duckcve.example.org",
+  "tokenFile": "token",
+  "apps": "apps.json"
+}
