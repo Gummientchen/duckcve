@@ -1,7 +1,7 @@
 # Example deployment. Pin the image to a release tag; never use `latest`.
 services:
   duckcve:
-    image: ghcr.io/gummientchen/duckcve:0.2.1
+    image: ghcr.io/gummientchen/duckcve:0.2.2
     restart: unless-stopped
     # Hardening: duckCVE only writes to /data (the volume) and /tmp.
     read_only: true
