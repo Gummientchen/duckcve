@@ -202,3 +202,29 @@ def test_other_version_schemes_in_the_same_cpe_are_ignored() -> None:
 
 def test_every_version_without_a_range_is_unclear() -> None:
     assert evaluate(AffectedSpec(intervals=[Interval(())]), "10.05.1") == Verdict.UNCLEAR
+
+
+@pytest.mark.parametrize(
+    ("vulnerable", "patched", "version", "expected"),
+    [
+        # Home Assistant CVE-2026-91130, typed backwards: read as everything before the fix
+        ("2025.1.4<", ">2026.06", "2025.6.0", "yes"),
+        ("2025.1.4<", ">2026.06", "2026.12.2", "no"),
+        ("2025.1.4<", None, "2025.6.0", "unclear"),
+        ("1.2.x", None, "1.2.3", "unclear"),
+        ("<= 1.2.x", None, "1.2.3", "unclear"),
+        ("1.2.*", "1.2.5", "1.2.3", "yes"),
+        ("2.0-2.5", None, "2.3", "unclear"),
+        ("2.0-2.5", "2.6", "2.3", "yes"),
+        ("< build5", None, "1.1", "unclear"),
+        # one unreadable part makes the whole text unreadable
+        ("<= 1.1.9, 1.2.x", None, "1.2.3", "unclear"),
+        ("\u22642026.5.2", "2026.5.3", "2026.5.2", "yes"),
+        ("\u2264 2026.5.2", "2026.5.3", "2026.5.3", "no"),
+        ("\u2265 1.0, < 1.2", None, "1.1", "yes"),
+    ],
+)
+def test_unreadable_bounds_never_hide_a_finding(
+    vulnerable: str, patched: str | None, version: str, expected: str
+) -> None:
+    assert evaluate(spec_from_ranges([(vulnerable, patched)]), version) == Verdict(expected)

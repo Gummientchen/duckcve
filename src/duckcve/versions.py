@@ -298,6 +298,9 @@ def _branch(version: str) -> str:
 
 
 _NONE = re.compile(r"^\s*(?:n/?a|none|not affected|-)\s*$", re.IGNORECASE)
+_PLAIN_VERSION = re.compile(r"^[vV]?[0-9][0-9A-Za-z.+~_-]*$")
+_WILDCARD = re.compile(r"\.[xX](?:\.|$)")
+_TIGHT_RANGE = re.compile(r"^v?\d+(?:\.\d+)+-v?\d+(?:\.\d+)+$")
 _OP_VERSION = re.compile(r"(<=|>=|==|=|<|>)\s*(v?[0-9][^\s,<>=]*)")
 
 
@@ -316,12 +319,34 @@ def _item(text: str) -> tuple[tuple[Op, str], ...] | None:
     return None
 
 
+def _readable(interval: Interval) -> bool:
+    """Whether every bound is a plain version.
+
+    ``2025.1.4<`` (typed backwards), ``1.2.x`` or ``2.0-2.5`` would otherwise be compared as
+    if they were one exact version, which never matches: a silent, wrong "not affected".
+    """
+    return all(
+        _PLAIN_VERSION.match(bound)
+        and not _WILDCARD.search(bound)
+        and not _TIGHT_RANGE.match(bound)
+        for _, bound in interval.constraints
+    )
+
+
 def _has_upper(constraints: tuple[tuple[Op, str], ...]) -> bool:
     return any(op in ("<", "<=", "==") for op, _ in constraints)
 
 
 def parse_range_texts(text: str) -> list[Interval] | None:
-    """Parse a vulnerable-version range into intervals; ``None`` if it can't be read.
+    """Parse a vulnerable-version range into intervals; ``None`` if it can't be read."""
+    intervals = _parse_range_texts(text)
+    if intervals is None or not all(_readable(i) for i in intervals):
+        return None
+    return intervals
+
+
+def _parse_range_texts(text: str) -> list[Interval] | None:
+    """The intervals as typed; their bounds still need checking.
 
     The usual GitHub form is one range: ``>= 1.0, < 1.2``. Some maintainers list one range per
     release line instead, and then the commas mean "or":
@@ -329,7 +354,8 @@ def parse_range_texts(text: str) -> list[Interval] | None:
     below``. A bare upper bound in such a list covers its own release line only: ``<= 1.3.2``
     there means 1.3.0 to 1.3.2, not everything below. ``N/A`` means nothing is affected.
     """
-    text = _NOTE.sub(" ", unicodedata.normalize("NFKC", text)).strip()
+    text = unicodedata.normalize("NFKC", text).replace("\u2264", "<=").replace("\u2265", ">=")
+    text = _NOTE.sub(" ", text).strip()
     if _NONE.match(text):
         return []
     parts = [p.strip() for p in text.split(",") if p.strip()]

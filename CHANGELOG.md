@@ -6,6 +6,14 @@ before 1.0, a minor version may change the API or the database schema (migration
 Each release publishes the image `ghcr.io/gummientchen/duckcve:<version>` for amd64 and arm64.
 The section of a release below is also its release note on GitHub.
 
+## [Unreleased]
+
+### Fixed
+
+- Some hand-typed version ranges in GitHub advisories (`2025.1.4<`, `1.2.x`, `2.0-2.5`) were read as
+  one exact version, so every installation came out as "not affected". They now count as "everything
+  before the fix", or as unclear when no fix is listed. `≤` and `≥` are understood.
+
 ## [0.1.4] - 2026-12-10
 
 ### Fixed
