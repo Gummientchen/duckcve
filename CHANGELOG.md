@@ -13,6 +13,8 @@ The section of a release below is also its release note on GitHub.
 - GitHub advisories for Go projects that publish version 2 and later without the `/vN` module suffix
   (Portainer, Moby, containerd) were read as "not affected" for every version from 2.0 on. The next run
   corrects stored advisories and adds the missing findings. They count as new, so they can trigger alerts.
+- GitHub advisories with several entries for one package: an entry without a fix (`>= 2.39.0`) now ends at
+  the package's highest fix, and `< 26.0.0` next to `< 25.0.5` no longer matches the fixed 25.0.9.
 
 ## [0.2.0] - 2026-12-11
 

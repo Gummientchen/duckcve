@@ -48,7 +48,8 @@ def parse(item: dict[str, Any], repo: str | None = None) -> FetchedAdvisory:
     vulns = _own_packages(item.get("vulnerabilities") or [], repo)
     affected = spec_from_ranges(
         [(v.get("vulnerable_version_range"), v.get("patched_versions")) for v in vulns],
-        [_go_major(v) for v in vulns],
+        [_go_major(v, vulns) for v in vulns],
+        [_package_key(v) for v in vulns],
     )
     if not vulns:
         # An empty spec means "not affected", which is only right for a range such as "N/A".
@@ -90,15 +91,21 @@ def _own_packages(vulns: list[dict[str, Any]], repo: str | None) -> list[dict[st
 _GO_MAJOR_SUFFIX = re.compile(r"/v(\d+)(?:/|$)")
 
 
-def _go_major(vuln: dict[str, Any]) -> tuple[tuple[Op, str], ...]:
+def _package_key(vuln: dict[str, Any]) -> str | None:
+    package = vuln.get("package") or {}
+    name = (package.get("name") or "").lower()
+    return f"{(package.get('ecosystem') or '').lower()}:{name}" if name else None
+
+
+def _go_major(vuln: dict[str, Any], vulns: list[dict[str, Any]]) -> tuple[tuple[Op, str], ...]:
     """Go modules carry their major version in the path (``.../traefik/v3``).
 
     Advisories list one range per module, often with only an upper bound (``<= v3.1.2``), which
     without this would also match every older major line.
 
     A path without a suffix means 0.x or 1.x, but only for projects that follow the convention.
-    Portainer and Moby publish 2.x and 20.x under their plain path, so an entry that names a
-    later major itself is taken at its word.
+    Portainer and Moby publish 2.x and 20.x under their plain path: if any of the path's entries
+    names a later major, the advisory's ranges are taken at their word.
     """
     package = vuln.get("package") or {}
     if (package.get("ecosystem") or "").lower() != "go" or not package.get("name"):
@@ -106,7 +113,11 @@ def _go_major(vuln: dict[str, Any]) -> tuple[tuple[Op, str], ...]:
     match = _GO_MAJOR_SUFFIX.search(package["name"])
     if match and int(match.group(1)) >= 2:
         return (("major", match.group(1)),)
-    named = named_majors(vuln.get("vulnerable_version_range"), vuln.get("patched_versions"))
-    if any(major >= 2 for major in named):
-        return ()
+    for entry in vulns:
+        if _package_key(entry) == _package_key(vuln):
+            named = named_majors(
+                entry.get("vulnerable_version_range"), entry.get("patched_versions")
+            )
+            if any(major >= 2 for major in named):
+                return ()
     return (("major", "0-1"),)

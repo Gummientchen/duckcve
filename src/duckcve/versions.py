@@ -425,12 +425,17 @@ def named_majors(vulnerable: str | None, patched: str | None) -> set[int]:
 def spec_from_ranges(
     ranges: Iterable[tuple[str | None, str | None]],
     extra: Sequence[tuple[tuple[Op, str], ...]] | None = None,
+    packages: Sequence[str | None] | None = None,
 ) -> AffectedSpec:
     """Build a spec from ``(vulnerable_range, patched_versions)`` pairs (GitHub advisories).
 
     ``extra`` optionally adds constraints to each pair's interval, e.g. its major version.
+    ``packages`` optionally names each pair's package: pairs of the same one are read together.
     """
     spec = AffectedSpec()
+    ranges = list(ranges)
+    if packages:
+        ranges = _read_together(ranges, packages)
     for index, (vulnerable, patched) in enumerate(ranges):
         intervals = parse_range_texts(vulnerable or "")
         fixes = split_versions(patched)
@@ -447,6 +452,67 @@ def spec_from_ranges(
                     spec.intervals.append(Interval(closed.constraints + more))
         spec.fixed.extend(v for v in fixes if v not in spec.fixed)
     return spec
+
+
+def _read_together(
+    ranges: list[tuple[str | None, str | None]], packages: Sequence[str | None]
+) -> list[tuple[str | None, str | None]]:
+    """Make ranges precise that are only clear next to the same package's other entries.
+
+    - ``>= 2.39.0`` without a fix, next to an entry fixed in 2.45.2, ends at 2.45.2. Only the
+      package's highest fix counts: a release line below it may still be unfixed.
+    - ``< 26.0.0`` next to ``< 25.0.5`` starts after the 25.0 line, as 25.0.5 is fixed. Lines
+      without an entry (25.1) stay affected.
+    """
+    parsed = [parse_range_texts(vulnerable or "") for vulnerable, _ in ranges]
+    uppers: dict[str, list[str]] = {}
+    fixes: dict[str, list[str]] = {}
+    for package, (_, patched), intervals in zip(packages, ranges, parsed, strict=True):
+        if package:
+            fixes.setdefault(package, []).extend(split_versions(patched))
+            if bound := _bare_upper(intervals):
+                uppers.setdefault(package, []).append(bound)
+
+    result = []
+    for package, (vulnerable, patched), intervals in zip(packages, ranges, parsed, strict=True):
+        if package and intervals and len(intervals) == 1:
+            constraints = intervals[0].constraints
+            if bound := _bare_upper(intervals):
+                starts = [
+                    start
+                    for other in uppers[package]
+                    if (start := _next_branch(other)) and compare(start, bound) == -1
+                ]
+                if starts:
+                    vulnerable = _text((">=", sort_versions(starts)[-1]), *constraints)
+            elif constraints and _open_ended(intervals[0]) and not split_versions(patched):
+                highest = sort_versions(fixes[package])[-1:]
+                if highest and all(compare(highest[0], low) == 1 for _, low in constraints):
+                    vulnerable = _text(*constraints, ("<", highest[0]))
+        result.append((vulnerable, patched))
+    return result
+
+
+def _text(*constraints: tuple[Op, str]) -> str:
+    return ", ".join(f"{op} {bound}" for op, bound in constraints)
+
+
+def _bare_upper(intervals: list[Interval] | None) -> str | None:
+    """The bound of a range that is nothing but ``< x`` or ``<= x``."""
+    if not intervals or len(intervals) != 1 or len(intervals[0].constraints) != 1:
+        return None
+    op, bound = intervals[0].constraints[0]
+    return bound if op in ("<", "<=") else None
+
+
+def _next_branch(version: str) -> str | None:
+    """``25.0.5`` → ``25.1.dev0``: the first version after its release line."""
+    match = _RELEASE.match(_clean(version))
+    if not match:
+        return None
+    line = [int(part) for part in match.group(1).split(".")[:2]]
+    line[-1] += 1
+    return ".".join(map(str, line)) + ".dev0"
 
 
 def _close_with_patched(interval: Interval, patched: list[str]) -> list[Interval]:

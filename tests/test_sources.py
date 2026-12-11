@@ -294,6 +294,8 @@ PORTAINER = "github.com/portainer/portainer"
         ([(">= 1.22.0", "2.39.9")], "2.39.5", Verdict.YES),
         ([("through current master", "2.39.9")], "2.39.5", Verdict.YES),
         ([("through current master", "2.39.9")], "2.39.9", Verdict.NO),
+        # Another entry of the same path names the major.
+        ([(">= 1.22.0", None), (">= 2.40.0, < 2.45.5", "2.45.5")], "2.39.5", Verdict.YES),
         # Nothing names a major above 1.
         ([("<= 1.24.1", None)], "2.39.5", Verdict.NO),
         ([(">= 1.20.0", None)], "2.39.5", Verdict.NO),
@@ -316,6 +318,81 @@ def test_github_go_module_suffix_still_limits_the_major() -> None:
     assert evaluate(spec, "2.6.0") == Verdict.NO
     assert evaluate(spec, "3.1.0") == Verdict.YES
     assert evaluate(spec, "1.9.0") == Verdict.NO
+
+
+@pytest.mark.parametrize(
+    ("version", "expected"),
+    [
+        ("2.39.5", Verdict.YES),
+        ("2.45.1", Verdict.YES),
+        ("2.45.2", Verdict.NO),
+        ("2.45.5", Verdict.NO),
+        ("2.38.0", Verdict.NO),
+    ],
+)
+def test_github_open_range_ends_at_the_packages_highest_fix(
+    version: str, expected: Verdict
+) -> None:
+    """GHSA-jmr9-98g4-2phv: one entry has no fix, the next entry of the package lists it."""
+    item = _go_advisory(
+        (PORTAINER, ">= 2.40.0, < 2.45.2", "2.45.2"), (PORTAINER, ">= 2.39.0", None)
+    )
+    assert evaluate(github.parse(item).affected, version) == expected
+
+
+def test_github_open_range_ignores_fixes_that_say_nothing_about_it() -> None:
+    # Another package has its own version numbers.
+    item = _go_advisory(("acme/widget", ">= 1.0.0", None), ("acme/widget-cli", "< 1.2.0", "1.2.0"))
+    assert evaluate(github.parse(item).affected, "1.5.0") == Verdict.YES
+    # The fix is for an older line than the open range.
+    item = _go_advisory((PORTAINER, ">= 3.0.0", None), (PORTAINER, "< 2.45.5", "2.45.5"))
+    assert evaluate(github.parse(item).affected, "3.1.0") == Verdict.YES
+    # A line in between may still be unfixed: only the highest fix ends the range.
+    item = _go_advisory(
+        (PORTAINER, ">= 2.30.0", None),
+        (PORTAINER, ">= 2.39.0, < 2.39.9", "2.39.9"),
+        (PORTAINER, ">= 2.45.0, < 2.45.5", "2.45.5"),
+    )
+    assert evaluate(github.parse(item).affected, "2.41.0") == Verdict.YES
+
+
+@pytest.mark.parametrize(
+    ("version", "expected"),
+    [
+        ("23.0.10", Verdict.YES),
+        ("23.0.11", Verdict.NO),
+        ("24.0.9", Verdict.YES),  # no entry of its own, so not known to be fixed
+        ("25.0.4", Verdict.YES),
+        ("25.0.5", Verdict.NO),
+        ("25.0.9", Verdict.NO),
+        ("26.0.0-rc2", Verdict.YES),
+        ("26.0.0", Verdict.NO),
+        ("20.10.27", Verdict.YES),
+    ],
+)
+def test_github_upper_bounds_in_separate_entries(version: str, expected: Verdict) -> None:
+    """GHSA-mq39-4gv4-mvpx: ``< 26.0.0-rc3`` doesn't undo the fix in 25.0.5."""
+    name = "github.com/docker/docker"
+    item = _go_advisory(
+        (name, "< 26.0.0-rc3", "26.0.0-rc3"),
+        (name, "< 25.0.5", "25.0.5"),
+        (name, "< 23.0.11", "23.0.11"),
+    )
+    assert evaluate(github.parse(item).affected, version) == expected
+
+
+def test_github_upper_bounds_on_the_same_release_line() -> None:
+    item = _go_advisory((PORTAINER, "< 2.45.2", "2.45.2"), (PORTAINER, "<= 2.45.4", "2.45.5"))
+    spec = github.parse(item).affected
+    assert evaluate(spec, "2.45.4") == Verdict.YES
+    assert evaluate(spec, "2.45.5") == Verdict.NO
+
+
+def test_github_upper_bounds_of_different_packages_stay_separate() -> None:
+    item = _go_advisory(
+        ("acme/widget", "< 2.0.0", "2.0.0"), ("acme/widget-cli", "< 1.2.0", "1.2.0")
+    )
+    assert evaluate(github.parse(item).affected, "1.2.5") == Verdict.YES
 
 
 def test_github_advisory_keeps_only_the_repositorys_own_packages() -> None:
