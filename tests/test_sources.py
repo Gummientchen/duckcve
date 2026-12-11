@@ -186,6 +186,83 @@ def test_nvd_parse_ranges_and_metrics() -> None:
     assert evaluate(parsed.affected, "1.8") == Verdict.NO
 
 
+EDGE = "cpe:2.3:a:microsoft:edge_chromium"
+
+
+def _vendor_cve(product: str, *versions: dict[str, str], **entry: str) -> dict[str, Any]:
+    """CVE-2026-57990: NVD matches the product without a version, the vendor gives a range."""
+    match = {"vulnerable": True, "criteria": f"{EDGE}:-:*:*:*:*:*:*:*"}
+    data = {"vendor": "Microsoft", "product": product, "versions": list(versions), **entry}
+    return _nvd_cve(
+        configurations=[{"nodes": [{"cpeMatch": [match]}]}],
+        affected=[{"source": "secure@microsoft.com", "affectedData": [data]}],
+    )
+
+
+def _range(version: str, **bound: str) -> dict[str, str]:
+    return {"version": version, "versionType": "custom", "status": "affected", **bound}
+
+
+EDGE_NAME = "Microsoft Edge (Chromium-based)"
+EDGE_RANGE = _range("1.0.0.0", lessThan="150.0.4078.99")
+
+
+def test_nvd_uses_the_vendors_range_when_its_match_has_no_version() -> None:
+    parsed = nvd.parse(_vendor_cve(EDGE_NAME, EDGE_RANGE), EDGE)
+    assert parsed is not None
+    assert parsed.affected.fixed == ["150.0.4078.99"]
+    assert evaluate(parsed.affected, "150.0.4078.98") == Verdict.YES
+    assert evaluate(parsed.affected, "150.0.4078.99") == Verdict.NO
+    assert evaluate(parsed.affected, "158.0.4370.61") == Verdict.NO
+
+    inclusive = _vendor_cve(EDGE_NAME, _range("unspecified", lessThanOrEqual="150.0"))
+    parsed = nvd.parse(inclusive, EDGE)
+    assert parsed is not None
+    assert evaluate(parsed.affected, "150.0") == Verdict.YES
+    assert evaluate(parsed.affected, "151.0") == Verdict.NO
+
+
+@pytest.mark.parametrize(
+    "cve",
+    [
+        # Another product, even if its name contains ours.
+        _vendor_cve("PDF extension for Microsoft Edge (Chromium-based)", EDGE_RANGE),
+        _vendor_cve("Microsoft Edge (EdgeHTML-based)", EDGE_RANGE),
+        # Nothing to compare with.
+        _vendor_cve(EDGE_NAME),
+        _vendor_cve(EDGE_NAME, _range("-")),
+        _vendor_cve(EDGE_NAME, _range("1.0.0")),
+        _vendor_cve(EDGE_NAME, _range("1.0.0", lessThan="publication")),
+        _vendor_cve(EDGE_NAME, _range("1.0.0", lessThan="1.4.2 LTS")),
+        _vendor_cve(EDGE_NAME, _range("1.0.0", lessThan="150.*")),
+        _vendor_cve(EDGE_NAME, _range("1a2b", lessThan="3c4d", versionType="git")),
+        # One readable range does not make up for an unreadable one.
+        _vendor_cve(EDGE_NAME, EDGE_RANGE, _range("151.0")),
+        # Everything that is not listed is affected.
+        _vendor_cve(EDGE_NAME, EDGE_RANGE, defaultStatus="affected"),
+    ],
+)
+def test_nvd_stays_unclear_without_a_usable_vendor_range(cve: dict[str, Any]) -> None:
+    parsed = nvd.parse(cve, EDGE)
+    assert parsed is not None
+    assert evaluate(parsed.affected, "158.0.4370.61") == Verdict.UNCLEAR
+
+
+def test_nvd_prefers_its_own_versions_over_the_vendors() -> None:
+    cve = _nvd_cve(
+        affected=[
+            {
+                "affectedData": [
+                    {"vendor": "acme", "product": "widget", "versions": [_range("0", lessThan="9")]}
+                ]
+            }
+        ]
+    )
+    parsed = nvd.parse(cve, "cpe:2.3:a:acme:widget")
+    assert parsed is not None
+    assert evaluate(parsed.affected, "2.4.1") == Verdict.NO
+
+
 def test_nvd_skips_rejected() -> None:
     assert nvd.parse(_nvd_cve(vulnStatus="Rejected"), "cpe:2.3:a:acme:widget") is None
 

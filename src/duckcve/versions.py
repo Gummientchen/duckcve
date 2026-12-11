@@ -333,6 +333,11 @@ def _readable(interval: Interval) -> bool:
     )
 
 
+def is_plain_version(text: str) -> bool:
+    """``1.4.2`` or ``v3.0.0-rc1``, but not ``1.4.x``, ``publication`` or ``1.4.2 LTS``."""
+    return _readable(Interval((("==", text),)))
+
+
 def _has_upper(constraints: tuple[tuple[Op, str], ...]) -> bool:
     return any(op in ("<", "<=", "==") for op, _ in constraints)
 

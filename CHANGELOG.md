@@ -6,6 +6,14 @@ before 1.0, a minor version may change the API or the database schema (migration
 Each release publishes the image `ghcr.io/gummientchen/duckcve:<version>` for amd64 and arm64.
 The section of a release below is also its release note on GitHub.
 
+## [Unreleased]
+
+### Changed
+
+- When NVD matches a product without any version, duckCVE now uses the version range that the vendor gave
+  with the CVE, if it is for the same product and can be read. Such findings were always `unclear`, e.g. a
+  Microsoft Edge CVE that was fixed many releases ago.
+
 ## [0.2.1] - 2026-12-12
 
 ### Fixed

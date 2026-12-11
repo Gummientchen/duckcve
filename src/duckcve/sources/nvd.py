@@ -5,8 +5,10 @@ NVD is often weeks or months behind the maintainers' own advisories, but it cove
 that publish nothing on GitHub (firmware, closed-source software).
 """
 
+import re
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
+from itertools import chain
 from typing import Any
 
 import httpx2
@@ -20,7 +22,7 @@ from duckcve.sources import (
     request_json,
     severity_from_score,
 )
-from duckcve.versions import AffectedSpec, Interval, Op
+from duckcve.versions import AffectedSpec, Interval, Op, is_plain_version
 
 API = "https://services.nvd.nist.gov/rest/json/cves/2.0"
 PAGE_SIZE = 2000
@@ -121,6 +123,8 @@ def parse(cve: dict[str, Any], cpe: str | None) -> FetchedAdvisory | None:
             # The CPE search also returns CVEs where the product is only the platform
             # ("vulnerable": false), e.g. an extension running on PostgreSQL.
             return None
+        if not affected.intervals:
+            affected = _affected_from_vendor(cve.get("affected") or [], cpe) or affected
     return FetchedAdvisory(
         source=Source.NVD,
         source_id=cve["id"],
@@ -161,6 +165,51 @@ def affected_from_configurations(configurations: list[dict[str, Any]], cpe: str)
                 if fixed and fixed not in spec.fixed:
                     spec.fixed.append(fixed)
     return spec
+
+
+_NAME_WORD = re.compile(r"[a-z0-9]+")
+
+
+def _is_product(entry: dict[str, Any], cpe: str) -> bool:
+    """Whether a vendor's product name means the CPE's product, ignoring the vendor's name.
+
+    "Microsoft Edge (Chromium-based)" is ``microsoft:edge_chromium``. Every word has to match:
+    "Python extension for Visual Studio Code" is not ``microsoft:visual_studio_code``.
+    """
+    _, vendor, product = (set(_NAME_WORD.findall(part)) for part in _cpe_key(cpe))
+    name = set(_NAME_WORD.findall((entry.get("product") or "").lower())) - {"based"}
+    return bool(product) and name - vendor == product - vendor
+
+
+def _affected_from_vendor(sources_: list[dict[str, Any]], cpe: str) -> AffectedSpec | None:
+    """The ranges the vendor gave with the CVE, which NVD passes on next to its own matches.
+
+    ``None`` unless every one of them can be read: a missed range would hide a real problem.
+    """
+    spec = AffectedSpec()
+    entries = chain.from_iterable(source.get("affectedData") or [] for source in sources_)
+    for entry in entries:
+        if not _is_product(entry, cpe):
+            continue
+        if entry.get("defaultStatus") == "affected":
+            return None  # the versions listed are the exceptions
+        for version in entry.get("versions") or []:
+            if version.get("status") == "unaffected":
+                continue
+            fixed, last = version.get("lessThan"), version.get("lessThanOrEqual")
+            upper = fixed or last
+            if not upper or not is_plain_version(upper) or version.get("versionType") == "git":
+                return None
+            constraints: list[tuple[Op, str]] = [("<" if fixed else "<=", upper)]
+            start = version.get("version") or ""
+            if is_plain_version(start):
+                constraints.insert(0, (">=", start))
+            interval = Interval(tuple(constraints))
+            if interval not in spec.intervals:
+                spec.intervals.append(interval)
+            if fixed and fixed not in spec.fixed:
+                spec.fixed.append(fixed)
+    return spec if spec.intervals else None
 
 
 def _cpe_version(criteria: str) -> str:
