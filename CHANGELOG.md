@@ -20,6 +20,8 @@ The section of a release below is also its release note on GitHub.
 
 ### Fixed
 
+- Products watched by keywords never got any findings: matches without version data were read as "not
+  affected" instead of unclear. The same went for GitHub and OSV advisories that list no versions.
 - Findings of disabled installations still counted as open and showed on the overview and in
   notifications. They are kept, but only count again once the installation is enabled.
 - Some hand-typed version ranges in GitHub advisories (`2025.1.4<`, `1.2.x`, `2.0-2.5`) were read as

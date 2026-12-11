@@ -113,7 +113,8 @@ def parse(cve: dict[str, Any], cpe: str | None) -> FetchedAdvisory | None:
     description = next(
         (d["value"] for d in cve.get("descriptions") or [] if d.get("lang") == "en"), None
     )
-    affected = AffectedSpec()
+    # An empty spec would mean "nothing is affected", so say that nothing is known.
+    affected = AffectedSpec(unparsed=["keyword match: no version data"])
     if cpe:
         affected = affected_from_configurations(cve.get("configurations") or [], cpe)
         if not affected.intervals and not affected.unparsed:

@@ -352,3 +352,20 @@ def test_github_rate_limit_explains_the_token() -> None:
     client = httpx2.Client(transport=httpx2.MockTransport(handler))
     with pytest.raises(SourceError, match=r"rate limit reached, resets at \d\d:\d\d UTC; set DUCK"):
         request_json(client, "GET", "https://api.github.com/repos/a/b/security-advisories")
+
+
+def test_advisories_without_any_version_data_are_unclear() -> None:
+    """An empty version list must not be read as "nothing is affected"."""
+    item = ghsa("GHSA-aaaa-bbbb-dddd", "< 1.0")
+    item["vulnerabilities"] = []
+    assert evaluate(github.parse(item).affected, "1.0") == Verdict.UNCLEAR
+    not_affected = github.parse(ghsa("GHSA-aaaa-bbbb-eeee", "N/A"))
+    assert evaluate(not_affected.affected, "1.0") == Verdict.NO
+
+    package = {"ecosystem": "PyPI", "name": "x"}
+    vuln = {"id": "PYSEC-1", "affected": [{"package": package}]}
+    assert evaluate(osv.parse(vuln, "PyPI", "x").affected, "1.0") == Verdict.UNCLEAR
+
+    keyword = nvd.parse(_nvd_cve(), None)
+    assert keyword is not None
+    assert evaluate(keyword.affected, "1.0") == Verdict.UNCLEAR

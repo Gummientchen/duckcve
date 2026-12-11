@@ -387,3 +387,32 @@ def test_findings_of_disabled_installations_do_not_count(
 
     api.patch(f"/api/v1/installations/{django}", json={"enabled": True})
     assert len(api.get("/api/v1/overview").json()) == 1
+
+
+def test_keyword_products_get_unclear_findings(
+    api: TestClient, apis: FakeApis, sent: list[dict[str, str]]
+) -> None:
+    product = {"name": "Widget", "keywords": ["widget"]}
+    product_id = api.post("/api/v1/products", json=product).json()["id"]
+    api.post(
+        "/api/v1/installations",
+        json={"product_id": product_id, "label": "widget", "version": "1.0"},
+    )
+    target(api)
+    run(api)  # baseline
+    apis.nvd_keyword["widget"] = [
+        {
+            "id": "CVE-2026-0009",
+            "published": datetime.now(UTC).isoformat(),
+            "descriptions": [{"lang": "en", "value": "A flaw in Widget."}],
+            "metrics": {
+                "cvssMetricV31": [
+                    {"type": "Primary", "cvssData": {"baseScore": 9.8, "baseSeverity": "CRITICAL"}}
+                ]
+            },
+        }
+    ]
+    run(api)
+    (finding,) = api.get("/api/v1/overview").json()
+    assert (finding["advisory"]["key"], finding["affected"]) == ("CVE-2026-0009", "unclear")
+    assert len(sent) == 1

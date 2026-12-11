@@ -12,6 +12,7 @@ class FakeApis:
     github: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
     osv: dict[tuple[str, str], list[dict[str, Any]]] = field(default_factory=dict)
     nvd_cpe: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
+    nvd_keyword: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
     kev: list[dict[str, Any]] = field(default_factory=list)
     epss: dict[str, float] = field(default_factory=dict)
     fail: set[str] = field(default_factory=set)
@@ -32,7 +33,9 @@ class FakeApis:
             return httpx2.Response(200, json={"vulns": self.osv.get(key, [])})
         if host == "services.nvd.nist.gov":
             cpe = request.url.params.get("virtualMatchString", "")
-            items = [{"cve": c} for c in self.nvd_cpe.get(cpe, [])]
+            word = request.url.params.get("keywordSearch", "")
+            found = self.nvd_cpe.get(cpe, []) + self.nvd_keyword.get(word, [])
+            items = [{"cve": c} for c in found]
             return httpx2.Response(
                 200,
                 json={

@@ -46,6 +46,13 @@ def parse(item: dict[str, Any], repo: str | None = None) -> FetchedAdvisory:
     scores.append((item.get("cvss") or {}).get("score"))
     valid = [float(s) for s in scores if s]
     vulns = _own_packages(item.get("vulnerabilities") or [], repo)
+    affected = spec_from_ranges(
+        [(v.get("vulnerable_version_range"), v.get("patched_versions")) for v in vulns],
+        [_go_major(v.get("package") or {}) for v in vulns],
+    )
+    if not vulns:
+        # An empty spec means "not affected", which is only right for a range such as "N/A".
+        affected.unparsed.append("GitHub lists no affected versions")
     return FetchedAdvisory(
         source=Source.GITHUB,
         source_id=item["ghsa_id"],
@@ -57,10 +64,7 @@ def parse(item: dict[str, Any], repo: str | None = None) -> FetchedAdvisory:
         url=item.get("html_url"),
         published=parse_time(item.get("published_at")),
         modified=parse_time(item.get("updated_at")),
-        affected=spec_from_ranges(
-            [(v.get("vulnerable_version_range"), v.get("patched_versions")) for v in vulns],
-            [_go_major(v.get("package") or {}) for v in vulns],
-        ),
+        affected=affected,
     )
 
 

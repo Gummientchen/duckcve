@@ -47,6 +47,8 @@ def parse(vuln: dict[str, Any], ecosystem: str, name: str) -> FetchedAdvisory:
         if _normalise(ecosystem, package.get("name") or "") != wanted:
             continue
         _add_affected(spec, affected)
+    if not spec.intervals and not spec.unparsed:
+        spec.unparsed.append("OSV lists no versions")  # an empty spec means "not affected"
     database = vuln.get("database_specific") or {}
     return FetchedAdvisory(
         source=Source.OSV,
